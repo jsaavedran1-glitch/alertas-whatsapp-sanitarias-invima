@@ -2,6 +2,11 @@
 
 Todas las fechas en hora de Colombia (America/Bogota).
 
+## [3.0.4] - 2026-12-02
+
+### Cambiado
+- Grupo de producción: `GA_CHAT_ID` pasa de "Nuevo SF-HDV-SyD-InterSalud" (`120363426937928040@g.us`) a "Farmacovigilancia HDV" (`120363427014560329@g.us`), con la cuota de diciembre ya reiniciada. Cambio hecho y verificado (tras recargar) en Propiedades del script; no se envió ningún mensaje de prueba. Solo cambia la propiedad; el código no cambia.
+
 ## [3.0.3] - 2026-11-13
 
 ### Cambiado
