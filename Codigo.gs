@@ -369,6 +369,7 @@ function procesarNuevos_(hist, nuevos, registros, modo) {
       estado = ENVIADO.CUOTA;
     } else {
       if (i > 0) Utilities.sleep(ESPERA_MENSAJES_MS);
+      FUENTE_ENVIO_ = lote.foto ? lote.items[0].fuente : "";
       var r = lote.foto ? enviarAlerta_(lote.mensaje, lote.items[0], modo.enviar) : enviarWhatsApp_(lote.mensaje, modo.enviar);
       if (r.cuota) cuotaAgotada = true;
       estado = r.ok ? ENVIADO.SI : (r.cuota ? ENVIADO.CUOTA : ENVIADO.ERROR);
@@ -377,6 +378,7 @@ function procesarNuevos_(hist, nuevos, registros, modo) {
         Utilities.sleep(ESPERA_MENSAJES_MS);
         if (enviarEncuesta_(lote.items[0], modo.enviar).cuota) cuotaAgotada = true;
       }
+      FUENTE_ENVIO_ = "";
       if (!r.ok) {
         lote.items.forEach(function(it) {
           var reg = registros[it.fuente];
@@ -1088,13 +1090,23 @@ function nombreFoto_(it, url) {
   return String(it.clave).replace(/[^A-Za-z0-9-]+/g, "_") + "." + ext;
 }
 
-// Unica salida hacia GREEN-API: siempre al GA_CHAT_ID (grupo), maneja el 466 sin reintentar.
+// Destino por fuente: si existe la propiedad GA_CHAT_ID_<FUENTE> (p. ej. GA_CHAT_ID_DM para dispositivos
+// medicos -> grupo de Tecnovigilancia) y la alerta es de esa fuente, va a ese grupo; si no, a GA_CHAT_ID.
+// FUENTE_ENVIO_ solo se fija para mensajes de una sola alerta; resumen, avisos y lotes agrupados usan GA_CHAT_ID.
+var FUENTE_ENVIO_ = "";
+
+function chatDestino_(props) {
+  var porFuente = FUENTE_ENVIO_ ? props.getProperty("GA_CHAT_ID_" + FUENTE_ENVIO_) : "";
+  return porFuente || props.getProperty("GA_CHAT_ID");
+}
+
+// Unica salida hacia GREEN-API: siempre a un grupo (GA_CHAT_ID o el de su fuente), maneja el 466 sin reintentar.
 function llamarGreenApi_(metodo, datos) {
   var props = PropertiesService.getScriptProperties();
   var apiUrl = props.getProperty("GA_API_URL");
   var id = props.getProperty("GA_ID");
   var token = props.getProperty("GA_TOKEN");
-  var chatId = props.getProperty("GA_CHAT_ID");
+  var chatId = chatDestino_(props);
   if (!apiUrl || !id || !token || !chatId) {
     Logger.log("Faltan propiedades GA_API_URL / GA_ID / GA_TOKEN / GA_CHAT_ID.");
     return { ok: false, error: "Faltan propiedades GA_*" };

@@ -588,6 +588,29 @@ prueba("inicializarHoja crea pestanas y es idempotente", () => {
   assert.deepStrictEqual(hojas.Historico.d[0].slice(16), ["ia_motivo", "ia_lotes", "ia_tokens"], "columnas de IA.gs");
 });
 
+prueba("destino por fuente: DM va a GA_CHAT_ID_DM y MED a GA_CHAT_ID; sin la propiedad, todo a GA_CHAT_ID", () => {
+  const TV = "120363390348790920@g.us";
+  const PROD = "120363412506101174@g.us";
+  const nuevas = (estado) => {
+    estado.html.MED = ENVOLTURA(MED_FILAS.concat([filaMed("Alerta sanitaria sobre: PRODUCTO HOMEOPÁTICO X", "Alerta%20No_332-2026.pdf")]));
+    estado.html.DM = ENVOLTURA(DM_FILAS.concat([filaDm("Alerta sanitaria sobre: Dispositivo nuevo Z", "DI2611-00099", "Alerta sanitaria", "carpeta", "Alerta%20No_%20400-2026.pdf")]));
+  };
+  let e = entornoListo({ props: { GA_CHAT_ID_DM: TV } });
+  e.g.cargaInicial();
+  nuevas(e.estado);
+  e.g.revisarAlertas();
+  const dm = e.enviados.filter((x) => x.cuerpo && String(x.cuerpo.message || x.cuerpo.caption || "").startsWith("[INVIMA-DM]"));
+  const med = e.enviados.filter((x) => x.cuerpo && String(x.cuerpo.message || x.cuerpo.caption || "").startsWith("[INVIMA-MED]"));
+  assert.ok(dm.length >= 1 && med.length >= 1, "hay alertas DM y MED");
+  assert.ok(dm.every((x) => x.cuerpo.chatId === TV), "DM al grupo de TV");
+  assert.ok(med.every((x) => x.cuerpo.chatId === PROD), "MED al grupo por defecto");
+  e = entornoListo();
+  e.g.cargaInicial();
+  nuevas(e.estado);
+  e.g.revisarAlertas();
+  assert.ok(e.enviados.length >= 2 && e.enviados.every((x) => x.cuerpo.chatId === PROD), "sin GA_CHAT_ID_DM todo va a GA_CHAT_ID");
+});
+
 function entornoListo(opciones) {
   const e = crearEntorno(opciones);
   e.g.inicializarHoja();

@@ -2,6 +2,11 @@
 
 Todas las fechas en hora de Colombia (America/Bogota).
 
+## [3.1.0] - 2026-12-07
+
+### Agregado
+- Destino por fuente: si existe la propiedad `GA_CHAT_ID_<FUENTE>` (p. ej. `GA_CHAT_ID_DM`, grupo de Tecnovigilancia), las alertas individuales de esa fuente y su encuesta van a ese grupo; sin la propiedad, todo sigue a `GA_CHAT_ID`. El resumen semanal, los avisos técnicos y los mensajes agrupados (más alertas que `MAX_MENSAJES` en una revisión) siguen yendo a `GA_CHAT_ID`. Prueba nueva en `test/dry-run.js`. Pendiente de pegar en producción y crear `GA_CHAT_ID_DM`.
+
 ## [3.0.4] - 2026-12-02
 
 ### Cambiado
