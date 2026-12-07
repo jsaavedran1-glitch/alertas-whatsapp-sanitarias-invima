@@ -5,7 +5,7 @@ Todas las fechas en hora de Colombia (America/Bogota).
 ## [3.1.0] - 2026-12-07
 
 ### Agregado
-- Destino por fuente: si existe la propiedad `GA_CHAT_ID_<FUENTE>` (p. ej. `GA_CHAT_ID_DM`, grupo de Tecnovigilancia), las alertas individuales de esa fuente y su encuesta van a ese grupo; sin la propiedad, todo sigue a `GA_CHAT_ID`. El resumen semanal, los avisos técnicos y los mensajes agrupados (más alertas que `MAX_MENSAJES` en una revisión) siguen yendo a `GA_CHAT_ID`. Prueba nueva en `test/dry-run.js`. Aplicado en producción el 07/12/2026 (código idéntico al repo, guardado en Drive) con `GA_CHAT_ID_DM` = `120363390348790920@g.us` (grupo de Tecnovigilancia). El resumen semanal sigue yendo a `GA_CHAT_ID` (pendiente de decisión).
+- Destino por fuente: si existe la propiedad `GA_CHAT_ID_<FUENTE>` (p. ej. `GA_CHAT_ID_DM`, grupo de Tecnovigilancia), las alertas individuales de esa fuente, su encuesta, los mensajes agrupados y los avisos técnicos van a ese grupo; sin la propiedad, todo sigue a `GA_CHAT_ID`. Con `GA_CHAT_ID_DM` definida, DM y MED nunca coinciden en un grupo: los mensajes agrupados se arman por grupo, el aviso técnico se divide por fuente (marcas diarias `ULTIMO_AVISO_TECNICO_DM` y `ULTIMO_AVISO_TECNICO`) y el resumen semanal sale en dos mensajes (DM al grupo de Tecnovigilancia, el resto al grupo por defecto). Pruebas nuevas en `test/dry-run.js`. Aplicado en producción el 07/12/2026 (código idéntico al repo, guardado en Drive) con `GA_CHAT_ID_DM` = `120363390348790920@g.us`. Para revertir: borrar `GA_CHAT_ID_DM`.
 
 ## [3.0.4] - 2026-12-02
 

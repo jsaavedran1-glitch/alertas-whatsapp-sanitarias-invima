@@ -237,6 +237,7 @@ function enviarPruebaAlerta() {
   candidata.nivel = "ALTA";
   Logger.log("Enviando prueba a GA_CHAT_ID = %s con la alerta %s", PropertiesService.getScriptProperties().getProperty("GA_CHAT_ID"), candidata.clave);
   var mensaje = emoji_(0x1F9EA) + " *MENSAJE DE PRUEBA* (no es una alerta nueva)\n\n" + formatearMensaje_(candidata);
+  FUENTE_ENVIO_ = candidata.fuente;
   var r = enviarAlerta_(mensaje, candidata, true);
   Logger.log("Mensaje: %s", r.ok ? "enviado" + (r.foto ? " con foto" : " como texto") : "NO enviado (" + (r.error || "") + ")");
   if (r.ok) {
@@ -244,6 +245,7 @@ function enviarPruebaAlerta() {
     var e = enviarEncuesta_(candidata, true);
     Logger.log("Encuesta: %s", e.ok ? "enviada" : "NO enviada (" + (e.error || "") + ")");
   }
+  FUENTE_ENVIO_ = "";
 }
 
 // Resumen semanal (disparador lunes 7:00).
@@ -358,9 +360,21 @@ function procesarNuevos_(hist, nuevos, registros, modo) {
   }
 
   // Envio individual solo si el total de mensajes cabe en MAX_MENSAJES.
-  var lotes = (inmediatos.length <= MAX_MENSAJES)
-    ? inmediatos.map(function(it) { return { mensaje: formatearMensaje_(it), items: [it], foto: true }; })
-    : [{ mensaje: formatearAgrupado_(inmediatos), items: inmediatos, foto: false }];
+  // Con GA_CHAT_ID_DM, DM y el resto (MED, ...) se envian por separado (y los agrupados tambien), para que
+  // nunca coincidan en el mismo grupo.
+  var hayDestinoDm = !!PropertiesService.getScriptProperties().getProperty("GA_CHAT_ID_DM");
+  var gruposEnvio = hayDestinoDm
+    ? [inmediatos.filter(function(it) { return it.fuente === "DM"; }), inmediatos.filter(function(it) { return it.fuente !== "DM"; })]
+    : [inmediatos];
+  var lotes = [];
+  gruposEnvio.forEach(function(grupo) {
+    if (grupo.length === 0) return;
+    if (grupo.length <= MAX_MENSAJES) {
+      grupo.forEach(function(it) { lotes.push({ mensaje: formatearMensaje_(it), items: [it], foto: true, destino: it.fuente }); });
+    } else {
+      lotes.push({ mensaje: formatearAgrupado_(grupo), items: grupo, foto: false, destino: grupo[0].fuente === "DM" ? "DM" : "" });
+    }
+  });
 
   var cuotaAgotada = false;
   lotes.forEach(function(lote, i) {
@@ -369,7 +383,7 @@ function procesarNuevos_(hist, nuevos, registros, modo) {
       estado = ENVIADO.CUOTA;
     } else {
       if (i > 0) Utilities.sleep(ESPERA_MENSAJES_MS);
-      FUENTE_ENVIO_ = lote.foto ? lote.items[0].fuente : "";
+      FUENTE_ENVIO_ = lote.destino;
       var r = lote.foto ? enviarAlerta_(lote.mensaje, lote.items[0], modo.enviar) : enviarWhatsApp_(lote.mensaje, modo.enviar);
       if (r.cuota) cuotaAgotada = true;
       estado = r.ok ? ENVIADO.SI : (r.cuota ? ENVIADO.CUOTA : ENVIADO.ERROR);
@@ -396,18 +410,29 @@ function procesarNuevos_(hist, nuevos, registros, modo) {
   return cuotaAgotada;
 }
 
-// Aviso tecnico al grupo: como maximo uno por dia.
+// Aviso tecnico al grupo: como maximo uno por dia por grupo. Con GA_CHAT_ID_DM, las fuentes DM avisan al
+// grupo de Tecnovigilancia (ULTIMO_AVISO_TECNICO_DM) y el resto al grupo por defecto (ULTIMO_AVISO_TECNICO).
 function avisoTecnico_(fallidas, enviarReal) {
   var props = PropertiesService.getScriptProperties();
+  var hayDestinoDm = !!props.getProperty("GA_CHAT_ID_DM");
+  var destinos = hayDestinoDm
+    ? [{ fuente: "DM", clave: "ULTIMO_AVISO_TECNICO_DM", lista: fallidas.filter(function(f) { return /^DM\b/.test(f); }) },
+       { fuente: "", clave: "ULTIMO_AVISO_TECNICO", lista: fallidas.filter(function(f) { return !/^DM\b/.test(f); }) }]
+    : [{ fuente: "", clave: "ULTIMO_AVISO_TECNICO", lista: fallidas }];
   var hoy = Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd");
-  if (props.getProperty("ULTIMO_AVISO_TECNICO") === hoy) {
-    Logger.log("Aviso tecnico ya enviado hoy; se omite.");
-    return;
-  }
-  var mensaje = "[INVIMA] " + emoji_(0x26A0) + String.fromCodePoint(0xFE0F) + " No se pudo leer el listado" +
-    "\nFuente: " + fallidas.join(", ") + "\n_Se revisará de nuevo en la próxima ejecución._\n\n" + firma_();
-  var r = enviarWhatsApp_(mensaje, enviarReal);
-  if (enviarReal && r.ok) props.setProperty("ULTIMO_AVISO_TECNICO", hoy);
+  destinos.forEach(function(d) {
+    if (d.lista.length === 0) return;
+    if (props.getProperty(d.clave) === hoy) {
+      Logger.log("Aviso tecnico (%s) ya enviado hoy; se omite.", d.clave);
+      return;
+    }
+    var mensaje = "[INVIMA] " + emoji_(0x26A0) + String.fromCodePoint(0xFE0F) + " No se pudo leer el listado" +
+      "\nFuente: " + d.lista.join(", ") + "\n_Se revisará de nuevo en la próxima ejecución._\n\n" + firma_();
+    FUENTE_ENVIO_ = d.fuente;
+    var r = enviarWhatsApp_(mensaje, enviarReal);
+    FUENTE_ENVIO_ = "";
+    if (enviarReal && r.ok) props.setProperty(d.clave, hoy);
+  });
 }
 
 function resumenSemanal_(enviarReal) {
@@ -427,27 +452,46 @@ function resumenSemanal_(enviarReal) {
     if (f.nivel === "BAJA" && f.enviado === ENVIADO.SEMANAL) bajas.push(f);
   });
 
-  var lineas = ["[INVIMA] " + emoji_(E.RESUMEN) + " *Resumen semanal de alertas e informes de seguridad INVIMA*",
-    "_" + Utilities.formatDate(desde, TZ, "dd/MM/yyyy") + " - " + Utilities.formatDate(hasta, TZ, "dd/MM/yyyy") + "_", ""];
-  var fuentesResumen = Object.keys(conteo).sort();
-  if (fuentesResumen.length === 0) lineas = lineas.concat(lineasSinNovedades_());
-  fuentesResumen.forEach(function(fu) {
-    var c = conteo[fu];
-    lineas.push(etiquetaFuente_(fu) + ": " + emojiNivel_("ALTA") + " " + c.ALTA + " · " + emojiNivel_("MEDIA") + " " + c.MEDIA +
-      " · " + emojiNivel_("BAJA") + " " + c.BAJA);
-  });
-  if (bajas.length > 0) {
-    lineas.push("", emojiNivel_("BAJA") + " *Baja prioridad (" + bajas.length + "):*");
-    bajas.slice(0, MAX_BAJA_RESUMEN).forEach(function(f) {
-      lineas.push("• [" + f.fuente + "] " + tituloCorto_(f.titulo), "  " + emoji_(E.ENLACE) + " " + f.url_pdf);
+  // Con GA_CHAT_ID_DM definida el resumen se divide: dispositivos medicos (DM) al grupo de Tecnovigilancia y el
+  // resto (MED, ...) al grupo por defecto, en dos mensajes. Sin esa propiedad, un solo mensaje a GA_CHAT_ID.
+  var hayDestinoDm = !!PropertiesService.getScriptProperties().getProperty("GA_CHAT_ID_DM");
+  var partes = hayDestinoDm ? [{ fuente: "DM", es: function(fu) { return fu === "DM"; } },
+    { fuente: "", es: function(fu) { return fu !== "DM"; } }] : [{ fuente: "", es: function() { return true; } }];
+  var mensajes = [];
+  var enviadosOk = 0;
+  var ultimo = { ok: true };
+  partes.forEach(function(parte, k) {
+    var lineas = ["[INVIMA] " + emoji_(E.RESUMEN) + " *Resumen semanal de alertas e informes de seguridad INVIMA*",
+      "_" + Utilities.formatDate(desde, TZ, "dd/MM/yyyy") + " - " + Utilities.formatDate(hasta, TZ, "dd/MM/yyyy") + "_", ""];
+    var fuentesResumen = Object.keys(conteo).sort().filter(parte.es);
+    var bajasParte = bajas.filter(function(f) { return parte.es(f.fuente); });
+    if (fuentesResumen.length === 0) lineas = lineas.concat(lineasSinNovedades_());
+    fuentesResumen.forEach(function(fu) {
+      var c = conteo[fu];
+      lineas.push(etiquetaFuente_(fu) + ": " + emojiNivel_("ALTA") + " " + c.ALTA + " · " + emojiNivel_("MEDIA") + " " + c.MEDIA +
+        " · " + emojiNivel_("BAJA") + " " + c.BAJA);
     });
-    if (bajas.length > MAX_BAJA_RESUMEN) lineas.push("_... y " + (bajas.length - MAX_BAJA_RESUMEN) + " más en la hoja Historico._");
-  }
-  lineas.push("", firma_());
-  var mensaje = lineas.join("\n");
-  var r = enviarWhatsApp_(mensaje, enviarReal);
+    if (bajasParte.length > 0) {
+      lineas.push("", emojiNivel_("BAJA") + " *Baja prioridad (" + bajasParte.length + "):*");
+      bajasParte.slice(0, MAX_BAJA_RESUMEN).forEach(function(f) {
+        lineas.push("• [" + f.fuente + "] " + tituloCorto_(f.titulo), "  " + emoji_(E.ENLACE) + " " + f.url_pdf);
+      });
+      if (bajasParte.length > MAX_BAJA_RESUMEN) lineas.push("_... y " + (bajasParte.length - MAX_BAJA_RESUMEN) + " más en la hoja Historico._");
+    }
+    lineas.push("", firma_());
+    var texto = lineas.join("\n");
+    mensajes.push(texto);
+    if (k > 0 && enviarReal) Utilities.sleep(ESPERA_MENSAJES_MS);
+    FUENTE_ENVIO_ = parte.fuente;
+    var rp = enviarWhatsApp_(texto, enviarReal);
+    FUENTE_ENVIO_ = "";
+    if (rp.ok && enviarReal) enviadosOk++;
+    if (!rp.ok) ultimo = rp; 
+  });
+  var r = ultimo;
+  var mensaje = mensajes.join("\n\n--------\n\n");
   escribirLog_(ss, [{ fuente: "RESUMEN", leidos: filas.length, nuevos: bajas.length,
-    enviados: (enviarReal && r.ok) ? 1 : 0, estado: r.ok ? "OK" : (r.cuota ? "CUOTA_466" : "ERROR_ENVIO"),
+    enviados: enviadosOk, estado: r.ok ? "OK" : (r.cuota ? "CUOTA_466" : "ERROR_ENVIO"),
     error: r.error || "" }], { nombre: enviarReal ? "REVISION" : "PRUEBA" });
   return mensaje;
 }

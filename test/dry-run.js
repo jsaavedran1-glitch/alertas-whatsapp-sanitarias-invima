@@ -611,6 +611,55 @@ prueba("destino por fuente: DM va a GA_CHAT_ID_DM y MED a GA_CHAT_ID; sin la pro
   assert.ok(e.enviados.length >= 2 && e.enviados.every((x) => x.cuerpo.chatId === PROD), "sin GA_CHAT_ID_DM todo va a GA_CHAT_ID");
 });
 
+prueba("resumen semanal dividido: con GA_CHAT_ID_DM, DM al grupo de TV y MED al de FV; sin ella, un solo mensaje", () => {
+  const TV = "120363390348790920@g.us";
+  const PROD = "120363412506101174@g.us";
+  const resumenes = (e) => e.enviados.filter((x) => x.cuerpo && String(x.cuerpo.message || "").includes("Resumen semanal"));
+  let e = entornoListo({ props: { GA_CHAT_ID_DM: TV } });
+  e.g.cargaInicial();
+  e.g.resumenSemanal();
+  let rs = resumenes(e);
+  assert.strictEqual(rs.length, 2, "dos mensajes");
+  assert.strictEqual(rs.filter((x) => x.cuerpo.chatId === TV).length, 1, "uno al grupo de TV");
+  assert.strictEqual(rs.filter((x) => x.cuerpo.chatId === PROD).length, 1, "uno al grupo por defecto");
+  e = entornoListo();
+  e.g.cargaInicial();
+  e.g.resumenSemanal();
+  rs = resumenes(e);
+  assert.strictEqual(rs.length, 1, "sin GA_CHAT_ID_DM, un solo mensaje");
+  assert.strictEqual(rs[0].cuerpo.chatId, PROD);
+});
+
+prueba("separacion total MED/DM con GA_CHAT_ID_DM: agrupados y avisos tecnicos nunca cruzan de grupo", () => {
+  const TV = "120363390348790920@g.us";
+  const PROD = "120363412506101174@g.us";
+  const texto = (x) => String(x.cuerpo.message || x.cuerpo.caption || "");
+  // 1) 11 MED nuevas (mensaje agrupado) + 1 DM nueva (individual).
+  let e = entornoListo({ props: { GA_CHAT_ID_DM: TV } });
+  e.g.cargaInicial();
+  const med = [];
+  for (let n = 500; n < 511; n++) med.push(filaMed("Alerta sanitaria sobre: PRODUCTO MASIVO " + n, "Alerta%20No_" + n + "-2026.pdf"));
+  e.estado.html.MED = ENVOLTURA(MED_FILAS.concat(med));
+  e.estado.html.DM = ENVOLTURA(DM_FILAS.concat([filaDm("Alerta sanitaria sobre: Dispositivo nuevo Z", "DI2611-00099", "Alerta sanitaria", "carpeta", "Alerta%20No_%20400-2026.pdf")]));
+  e.g.revisarAlertas();
+  const a = e.enviados.filter((x) => x.cuerpo);
+  assert.ok(a.some((x) => texto(x).includes("PRODUCTO MASIVO")), "hubo agrupado MED");
+  assert.ok(a.filter((x) => texto(x).includes("PRODUCTO MASIVO")).every((x) => x.cuerpo.chatId === PROD), "MED agrupado solo a FV");
+  assert.ok(a.filter((x) => texto(x).includes("Dispositivo nuevo Z")).every((x) => x.cuerpo.chatId === TV), "DM solo a TV");
+  assert.ok(!a.some((x) => x.cuerpo.chatId === TV && texto(x).includes("PRODUCTO MASIVO")), "ningun MED en TV");
+  assert.ok(!a.some((x) => x.cuerpo.chatId === PROD && texto(x).includes("Dispositivo nuevo Z")), "ningun DM en FV");
+  // 2) Aviso tecnico: cada grupo recibe solo el de sus fuentes.
+  e = entornoListo({ props: { GA_CHAT_ID_DM: TV } });
+  e.estado.html.MED = "<html>mantenimiento</html>";
+  e.estado.html.DM = "<html>mantenimiento</html>";
+  e.g.revisarAlertas();
+  const av = e.enviados.filter((x) => x.cuerpo && texto(x).startsWith("[INVIMA] ⚠️ No se pudo leer el listado"));
+  assert.strictEqual(av.length, 2);
+  const enTv = av.find((x) => x.cuerpo.chatId === TV), enFv = av.find((x) => x.cuerpo.chatId === PROD);
+  assert.ok(enTv && /Fuente: DM/.test(texto(enTv)) && !/MED/.test(texto(enTv).split("Fuente:")[1].split("\n")[0]));
+  assert.ok(enFv && /Fuente: MED/.test(texto(enFv)) && !/DM/.test(texto(enFv).split("Fuente:")[1].split("\n")[0]));
+});
+
 function entornoListo(opciones) {
   const e = crearEntorno(opciones);
   e.g.inicializarHoja();
