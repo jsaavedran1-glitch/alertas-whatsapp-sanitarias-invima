@@ -9,7 +9,7 @@ Bot de Google Apps Script (`alertas-sanitarias-invima-hdv`, cuenta `controldecal
 ## Reglas de seguridad — NUNCA romper
 
 1. No enviar ningún mensaje real sin confirmación explícita del usuario. Las pruebas van al grupo "PRUEBA BOT" (`120363412506101174@g.us`, cambiando `GA_CHAT_ID`), nunca al grupo de producción. Producción: "Farmacovigilancia HDV" (`120363427014560329@g.us`) desde el 2/12/2026 (`GA_CHAT_ID` cambiado y verificado en Propiedades del script); hasta el 30/11/2026 fue "Nuevo SF-HDV-SyD-InterSalud" (`120363426937928040@g.us`). El cambio a "Farmacovigilancia HDV" del 13/11 se revirtió porque ese grupo era el cuarto chat de noviembre y GREEN-API respondió 466.
-2. Enviar solo a `GA_CHAT_ID`. Nunca a otro chatId. El plan Developer de GREEN-API permite 3 chats al mes por instancia (compartidos con los bots de Farmacovigilancia, PROA y Tecnovigilancia), se reinicia el día 1 de cada mes y cada grupo nuevo ocupa un cupo.
+2. Enviar solo a `GA_CHAT_ID` o, para alertas individuales de dispositivos médicos y su encuesta, a `GA_CHAT_ID_DM` (grupo de Tecnovigilancia `120363390348790920@g.us`, desde el 07/12/2026). Nunca a otro chatId. El plan Developer de GREEN-API permite 3 chats al mes por instancia (compartidos con los bots de Farmacovigilancia, PROA y Tecnovigilancia), se reinicia el día 1 de cada mes y cada grupo nuevo ocupa un cupo.
 3. No usar `checkWhatsapp` ni `getContacts` (consumen cuota mensual).
 4. Error 466 (cuota excedida): registrar y no reintentar.
 5. Nunca mostrar, registrar ni versionar `GA_TOKEN`. Las credenciales solo en Propiedades del script.
