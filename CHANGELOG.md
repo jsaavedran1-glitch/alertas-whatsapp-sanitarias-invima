@@ -2,6 +2,14 @@
 
 Todas las fechas en hora de Colombia (America/Bogota).
 
+## [3.2.0] - 2026-12-17
+
+### Agregado
+- Foto en alertas de dispositivos médicos: el PDF de la alerta DM solo trae la plantilla y la página no publica «Registro fotográfico», así que la foto se busca en los PDF de la tarjeta «Anexos» (comunicado del fabricante). `aplicarDetalle_` guarda `it.anexos`; `fotoAnexos_` revisa hasta `MAX_ANEXOS_FOTO` anexos (menores de `MAX_KB_ANEXO`) con los mismos filtros de `fotosCandidatas_`; `FUENTES_FOTO_ANEXO = ["DM"]`. Sin foto útil, la alerta sale como texto. `probarFotoAnexos()` diagnostica sin enviar: el 17/12/2026, 3 de 12 DM con foto (AS:424, AS:423, IS:162). Aplicado en producción el 17/12/2026 (SHA-256 del editor igual al repo). Para revertir: `FUENTES_FOTO_ANEXO = []`.
+
+### Cambiado
+- Destino de DM: por decisión del referente se borró la propiedad `GA_CHAT_ID_DM`; las alertas DM vuelven al grupo «Farmacovigilancia HDV» (`GA_CHAT_ID`). El grupo de Tecnovigilancia devolvía 466 (cupo de chats de GREEN-API) y 6 alertas DM del 09 al 15/12 quedaron sin entregar; se reenviaron el 17/12. El código de destino por fuente queda inactivo.
+
 ## [3.1.0] - 2026-12-07
 
 ### Agregado

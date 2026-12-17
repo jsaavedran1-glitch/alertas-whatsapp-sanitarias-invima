@@ -38,6 +38,11 @@ var OPCIONES_ENCUESTA = [
 // diagnostico de 80 alertas, 39 de 40 de medicamentos traen foto; las de DM solo la plantilla.
 var FOTO_EN_ALERTAS = true;
 var FUENTES_CON_FOTO = ["MED"];
+// Fuentes cuya foto se busca en los anexos PDF de la pagina de detalle (comunicado del fabricante):
+// en DM el PDF de la alerta solo trae la plantilla (decision del referente, 17/12/2026).
+var FUENTES_FOTO_ANEXO = ["DM"];
+var MAX_ANEXOS_FOTO = 2;      // anexos revisados por alerta
+var MAX_KB_ANEXO = 5000;      // anexos mas pesados no se analizan
 var MAX_CARACTERES_PIE = 1024;    // si el texto es mas largo, la alerta sale solo como texto
 var ESPERA_MENSAJES_MS = 2000;   // entre mensajes de WhatsApp
 var ESPERA_FUENTES_MS = 1500;    // entre descargas a INVIMA
@@ -689,6 +694,13 @@ function aplicarDetalle_(it, html) {
     }
     if (fotos.length > 0) it.fotos = fotos;
   }
+  // "Anexos": PDF del fabricante (/web/content/<id>); en DM suelen traer la foto del producto.
+  var anx = html.match(/inv-det-tarjeta-titulo">\s*Anexos\s*<\/div>([\s\S]*?)<\/ul>/i);
+  if (anx) {
+    var anexos = [], reAnx = /<a[^>]*href="([^"]+)"[^>]*>[^<]*\.pdf\s*<\/a>/gi, ma;
+    while ((ma = reAnx.exec(anx[1])) !== null) anexos.push(urlAbsoluta_(ma[1].replace(/&amp;/g, "&")));
+    if (anexos.length > 0) it.anexos = anexos;
+  }
   var pub = html.match(/Publicada el\s*(?:<[^>]+>\s*)*(\d{1,2})-(\d{1,2})-(\d{4})/i);
   if (pub) it.fecha = pub[3] + "-" + ("0" + pub[2]).slice(-2) + "-" + ("0" + pub[1]).slice(-2);
   var secciones = html.split(/<section class="inv-det-reco">/).slice(1);
@@ -1044,9 +1056,12 @@ function enviarWhatsApp_(mensaje, enviarReal) {
 // PDF) con el texto al pie (sendFileByUpload). Si no hay foto, el texto es muy largo o el envio de la
 // foto falla por otra causa que no sea el 466, se envia como texto. Cuenta como un solo mensaje.
 function enviarAlerta_(mensaje, it, enviarReal) {
+  // DM (FUENTES_FOTO_ANEXO): si la pagina no trae "Registro fotografico", la foto se busca en los anexos.
+  var fotoAnx = (FOTO_EN_ALERTAS && FUENTES_FOTO_ANEXO.indexOf(it.fuente) >= 0 && !(it.fotos && it.fotos.length > 0))
+    ? fotoAnexos_(it) : null;
   // Si el texto completo no cabe como pie de foto, se prefiere la foto sin la recomendacion para IPS ni el motivo de la IA.
   if (mensaje.length > MAX_CARACTERES_PIE && ((it.recomendacionIps && MOSTRAR_RECOMENDACION_IPS) || lineaIa_(it)) &&
-      (FUENTES_CON_FOTO.indexOf(it.fuente) >= 0 || (it.fotos && it.fotos.length > 0))) {
+      (FUENTES_CON_FOTO.indexOf(it.fuente) >= 0 || (it.fotos && it.fotos.length > 0) || fotoAnx)) {
     var corto = formatearMensaje_(it, true);
     if (corto.length <= MAX_CARACTERES_PIE) mensaje = corto;
   }
@@ -1064,7 +1079,7 @@ function enviarAlerta_(mensaje, it, enviarReal) {
     Utilities.sleep(ESPERA_MENSAJES_MS);
   }
   // 2) Foto JPEG del PDF (solo fuentes con foto en el PDF).
-  var foto = fotoProducto_(it);
+  var foto = fotoAnx || fotoProducto_(it);
   if (!foto) return enviarWhatsApp_(mensaje, enviarReal);
   if (!enviarReal) {
     Logger.log("[SIMULADO - foto %s KB %sx%s, texto al pie]\n%s", foto.kb, foto.ancho, foto.alto, mensaje);
@@ -1125,6 +1140,42 @@ function fotoProducto_(it) {
     Logger.log("[%s] No se pudo extraer la foto (%s): se envia sin foto.", it.clave, e);
     return null;
   }
+}
+
+// Foto desde los anexos PDF de la pagina de detalle (comunicado del fabricante). Revisa hasta
+// MAX_ANEXOS_FOTO anexos; si ninguno trae una foto util (ver fotosCandidatas_), la alerta sale como texto.
+function fotoAnexos_(it) {
+  var anexos = (it.anexos || []).slice(0, MAX_ANEXOS_FOTO);
+  for (var i = 0; i < anexos.length; i++) {
+    try {
+      var resp = UrlFetchApp.fetch(anexos[i], { muteHttpExceptions: true, headers: { "User-Agent": USER_AGENT } });
+      if (resp.getResponseCode() !== 200) continue;
+      var bytes = resp.getBlob().getBytes();
+      if (bytes.length > MAX_KB_ANEXO * 1024) continue;
+      var foto = elegirFoto_(extraerJpegsPdf_(bytes).jpegs);
+      if (foto) return foto;
+    } catch (e) {
+      Logger.log("[%s] Anexo sin foto (%s).", it.clave, e);
+    }
+  }
+  return null;
+}
+
+// Diagnostico (sin WhatsApp ni escritura en la hoja): para cada alerta de la pagina 0 de las fuentes
+// FUENTES_FOTO_ANEXO indica cuantos anexos tiene y si traen foto.
+function probarFotoAnexos() {
+  var ss = abrirHoja_();
+  leerFuentes_(ss).forEach(function(f) {
+    if (FUENTES_FOTO_ANEXO.indexOf(f.fuente) < 0) return;
+    var r = descargar_(urlPagina_(f.url, 0));
+    var items = (r.codigo === 200) ? parsearListado_(r.html, f.fuente) : [];
+    items.forEach(function(it) {
+      leerDetalle_(it);
+      var foto = fotoAnexos_(it);
+      Logger.log("[%s] anexos: %s; foto: %s", it.clave, (it.anexos || []).length,
+        foto ? foto.kb + " KB " + foto.ancho + "x" + foto.alto : "ninguna");
+    });
+  });
 }
 
 // Las imagenes del sitio de INVIMA (/web/image/<id>) son PNG y su URL no trae extension.
