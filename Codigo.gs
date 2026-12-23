@@ -46,6 +46,7 @@ var MAX_ANEXOS_FOTO = 2;      // anexos revisados por alerta
 var MAX_KB_ANEXO = 5000;      // anexos mas pesados no se analizan
 var MAX_CARACTERES_PIE = 1024;    // si el texto es mas largo, la alerta sale solo como texto
 var ESPERA_MENSAJES_MS = 2000;   // entre mensajes de WhatsApp
+var DIAS_REINTENTO = 3;          // dias en que se reintenta una alerta que no salio (0 = no reintentar)
 var ESPERA_FUENTES_MS = 1500;    // entre descargas a INVIMA
 var ESPERA_DETALLE_MS = 700;     // entre paginas de detalle de alertas nuevas
 // Pagina de detalle de cada alerta NUEVA (sitio Odoo, analizada el 30/10/2026): registro sanitario,
@@ -295,6 +296,7 @@ function ejecutar_(modo) {
     var nuevos = [];
     var registros = {};
     var fallidas = [];
+    var porReenviar = modo.nombre === "CARGA" ? {} : pendientesDeEnvio_(ss.getSheetByName("Historico"));
     // En carga inicial, lo publicado HOY no se registra como historico: lo detecta y envia la siguiente
     // revision. (El 30/10/2026 una cargaInicial en operacion marco como historica la alerta 368-2026.)
     var hoy = Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd");
@@ -320,7 +322,10 @@ function ejecutar_(modo) {
         reg.leidos += items.length;
         var nuevosPagina = 0;
         items.forEach(function(it) {
-          if (yaRegistrada_(claves, it)) return;
+          if (yaRegistrada_(claves, it)) {
+            if (porReenviar[it.clave]) porReenviar[it.clave].tarjeta = it;
+            return;
+          }
           if (modo.nombre === "CARGA" && it.fecha === hoy) { omitidasHoy.push(it.clave); return; }
           claves[it.clave] = true;
           if (modo.nombre !== "CARGA") leerDetalle_(it);
@@ -342,7 +347,7 @@ function ejecutar_(modo) {
     if (modo.nombre === "CARGA") {
       persistirItems_(hist, nuevos, ENVIADO.CARGA);
     } else {
-      var cuotaAgotada = procesarNuevos_(hist, nuevos, registros, modo);
+      var cuotaAgotada = procesarNuevos_(hist, nuevos.concat(itemsReintento_(porReenviar, registros)), registros, modo);
       if (fallidas.length > 0 && !cuotaAgotada) avisoTecnico_(fallidas, modo.enviar);
     }
 
@@ -358,6 +363,52 @@ function ejecutar_(modo) {
   }
 }
 
+// Alertas que no salieron en una revision anterior: ERROR (fallo el envio) o PENDIENTE (la ejecucion se corto
+// antes de terminar; puede repetirse la que se estaba enviando). Se reintentan en cada revision durante
+// DIAS_REINTENTO dias desde su deteccion, sin avisos por correo (decision del referente, 23/12/2026).
+// Las NO_ENVIADO_466 no se reintentan. Devuelve { clave: fila del Historico }.
+function pendientesDeEnvio_(hist) {
+  var limite = Date.now() - DIAS_REINTENTO * 24 * 3600 * 1000;
+  var res = {};
+  leerFilas_(hist).forEach(function(f, i) {
+    if (!f.clave || (f.enviado !== ENVIADO.ERROR && f.enviado !== ENVIADO.PENDIENTE)) return;
+    f.detectada = new Date(f.fecha_deteccion);
+    if (isNaN(f.detectada.getTime()) || f.detectada.getTime() < limite) return;
+    f.fila = i + 2;
+    res[String(f.clave)] = f;
+  });
+  return res;
+}
+
+// Rearma las alertas por reenviar con la tarjeta de INVIMA (foto y detalle) y lo que ya se habia registrado
+// (nivel, coincidencia, ficha y motivo de la IA). Si el listado de la fuente no se pudo leer, espera a la siguiente revision.
+function itemsReintento_(porReenviar, registros) {
+  var items = [];
+  Object.keys(porReenviar).forEach(function(clave) {
+    var f = porReenviar[clave];
+    if (!registros[f.fuente] || registros[f.fuente].leidos === 0) return;
+    var it = f.tarjeta || {
+      clave: clave, fuente: f.fuente, tipoCodigo: /informe/i.test(f.tipo) ? "IS" : "AS", numero: f.numero, anio: f.anio,
+      titulo: f.titulo, tipo: f.tipo, url: f.url_pdf,
+      fecha: f.fecha_publicada instanceof Date ? Utilities.formatDate(f.fecha_publicada, TZ, "yyyy-MM-dd") : String(f.fecha_publicada || "")
+    };
+    leerDetalle_(it);
+    it.nivel = f.nivel;
+    it.coincidencia = f.coincidencia;
+    it.registroSanitario = f.registro_sanitario || it.registroSanitario;
+    it.loteSerial = f.lote_serial || it.loteSerial;
+    it.titular = f.titular || it.titular;
+    it.idDm = f.id_invima || it.idDm;
+    if (f.ia_motivo) it.ia = { motivo: f.ia_motivo };
+    it.fechaDeteccion = f.detectada;
+    it.fila = f.fila;
+    it.reintento = true;
+    items.push(it);
+  });
+  if (items.length > 0) Logger.log("Reintento de envio: %s", items.map(function(it) { return it.clave; }).join(", "));
+  return items;
+}
+
 // Envia (o simula) las alertas ALTA y MEDIA; las BAJA quedan para el resumen semanal.
 // Devuelve true si GREEN-API respondio 466 (cuota excedida).
 function procesarNuevos_(hist, nuevos, registros, modo) {
@@ -367,8 +418,9 @@ function procesarNuevos_(hist, nuevos, registros, modo) {
 
   // Idempotencia: la clave queda en el Historico como PENDIENTE ANTES de enviar.
   if (modo.persistir) {
-    persistirItems_(hist, bajas, ENVIADO.SEMANAL);
-    persistirItems_(hist, inmediatos, ENVIADO.PENDIENTE);
+    var sinRegistrar = function(it) { return !it.reintento; }; // las de reintento ya tienen su fila
+    persistirItems_(hist, bajas.filter(sinRegistrar), ENVIADO.SEMANAL);
+    persistirItems_(hist, inmediatos.filter(sinRegistrar), ENVIADO.PENDIENTE);
     SpreadsheetApp.flush();
   }
 

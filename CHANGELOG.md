@@ -2,6 +2,11 @@
 
 Todas las fechas en hora de Colombia (America/Bogota).
 
+## [3.4.0] - 2026-12-23
+
+### Agregado
+- Reintento de las alertas que no salieron: las que quedan en `ERROR` (falló el envío) o `PENDIENTE` (la ejecución se cortó) se envían de nuevo en cada revisión durante `DIAS_REINTENTO` = 3 días desde su detección, sobre la misma fila del `Historico`, con el nivel, la coincidencia, la ficha y el motivo ya registrados. Si el listado de la fuente no se pudo leer, espera a la siguiente revisión. `NO_ENVIADO_466` no se reintenta. Sin avisos por correo (decisión del referente). Para apagarlo: `DIAS_REINTENTO = 0`.
+
 ## [3.3.2] - 2026-12-23
 
 ### Corregido

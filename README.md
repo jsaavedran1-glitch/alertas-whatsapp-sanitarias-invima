@@ -162,11 +162,12 @@ stateDiagram-v2
     PENDIENTE --> NO_ENVIADO_466: cuota agotada
     RESUMEN_SEMANAL --> [*]: listada el lunes 7 h
     SI --> [*]
-    ERROR --> [*]: revisión manual
+    ERROR --> SI: reintento en la siguiente revisión (hasta 3 días)
+    ERROR --> [*]: pasados 3 días, revisión manual
     NO_ENVIADO_466 --> [*]: revisión manual
 ```
 
-Ninguna clave se reenvía: la alerta queda registrada **antes** de enviarse, así que un fallo nunca produce duplicados en el grupo. `ERROR` y `NO_ENVIADO_466` se revisan a mano.
+La alerta queda registrada **antes** de enviarse, así que una ya enviada no se repite. Las que quedan en `ERROR` o `PENDIENTE` se reintentan en cada revisión durante 3 días desde su detección (`DIAS_REINTENTO`), sobre la misma fila y sin avisos por correo. Si una ejecución se corta a mitad de un envío, esa alerta puede llegar dos veces. `NO_ENVIADO_466` no se reintenta: se revisa a mano.
 
 ### 6. Calendario
 
@@ -267,7 +268,7 @@ Límites: 30 alertas por ejecución (`IA_MAX_POR_EJECUCION`; 8 hasta el 13/11/20
 - **lote y laboratorio:** fórmulas (`BYROW`) sobre `Aux_Productos`, que separa `LoteSerial` (`LABORATORIO-LOTE-...`). Se actualizan solas si se reemplaza el contenido de `DTSUMINISTRO`. Los productos nuevos de un mes posterior sí deben agregarse como filas en `Listado_Terapeutico`.
 - El bot ignora lotes de menos de 5 caracteres o sin dígitos y prefijos genéricos de laboratorio (`GLOBAL`, `LIFE`, `AMERICAN`…; lista `LABORATORIOS_GENERICOS` en `Codigo.gs`).
 
-Valores de `enviado`: `SI`, `PENDIENTE` (se escribe antes de enviar), `ERROR`, `NO_ENVIADO_466`, `RESUMEN_SEMANAL` (BAJA), `CARGA_INICIAL`. Ninguna clave se reintenta: si queda `ERROR` o `NO_ENVIADO_466`, revisarla manualmente.
+Valores de `enviado`: `SI`, `PENDIENTE` (se escribe antes de enviar), `ERROR`, `NO_ENVIADO_466`, `RESUMEN_SEMANAL` (BAJA), `CARGA_INICIAL`. `ERROR` y `PENDIENTE` se reintentan durante 3 días; `NO_ENVIADO_466` no, revisarla manualmente.
 
 ## Reglas de negocio
 

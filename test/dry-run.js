@@ -959,6 +959,83 @@ prueba("enviarPruebaAlerta no sale si el destino es un grupo de produccion (FV o
   assert.strictEqual(f.g.FUENTE_ENVIO_, "");
 });
 
+// Reintento de las alertas que no salieron (23/12/2026).
+const filaDe = (e, clave) => e.hojas.Historico.filas().filter((f) => f.clave === clave);
+const CLAVE_DM = "DM:AS:424-2026";
+function entornoReintento(props) {
+  const e = entornoListo({ props: Object.assign({ GA_CHAT_ID: "120363427014560329@g.us" }, props || {}) });
+  e.estado.html = { MED: PAGINA_NUEVA([tarjeta({ numero: "425–2026", titulo: "Alerta sanitaria sobre: MELENA DE LEON", slug: "melena-425", fecha: "21-12-2026", pdfId: 425 })]),
+    DM: PAGINA_NUEVA([tarjeta({ dir: "dd", numero: "424–2026", titulo: "Alerta sanitaria sobre: BOMBA DE INFUSION", slug: "bomba-424", fecha: "15-12-2026", pdfId: 424 })]) };
+  return e;
+}
+
+prueba("reintento: una alerta con ERROR sale en la siguiente revision, en su misma fila y una sola vez", () => {
+  const e = entornoReintento();
+  e.estado.codigoGreen = 500;
+  e.g.revisarAlertas();
+  const filas = e.hojas.Historico.filas().length;
+  assert.strictEqual(filaDe(e, CLAVE_DM)[0].enviado, "ERROR");
+  e.g.revisarAlertas();
+  assert.strictEqual(filaDe(e, CLAVE_DM)[0].enviado, "ERROR", "sigue en ERROR si vuelve a fallar");
+  e.estado.codigoGreen = 200;
+  e.enviados.length = 0;
+  e.g.revisarAlertas();
+  assert.strictEqual(e.enviados.length, 2);
+  assert.strictEqual(e.hojas.Historico.filas().length, filas, "no agrega filas");
+  assert.strictEqual(filaDe(e, CLAVE_DM)[0].enviado, "SI");
+  assert.strictEqual(filaDe(e, "MED:AS:425-2026")[0].enviado, "SI");
+  const texto = e.enviados.map((x) => x.cuerpo.message || x.cuerpo.caption).join("\n");
+  assert.ok(/No\. 424-2026/.test(texto) && /DISPOSITIVO MÉDICO/.test(texto) && /No\. 425-2026/.test(texto) && !/undefined|null/.test(texto));
+  e.g.revisarAlertas();
+  assert.strictEqual(e.enviados.length, 2, "ya enviada: no se repite");
+});
+
+prueba("reintento: conserva nivel, coincidencia y motivo registrados; DM va por Whapi a su grupo", () => {
+  const e = entornoReintento({ WHAPI_TOKEN: "x", GA_CHAT_ID_DM: "120363390348790920@g.us" });
+  e.g.revisarAlertas();
+  const enc = e.hojas.Historico.d[0], fila = e.hojas.Historico.d.find((f) => f[0] === CLAVE_DM);
+  Object.entries({ enviado: "PENDIENTE", nivel: "ALTA", coincidencia: "BOMBA: x (DM-1)", ia_motivo: "Motivo guardado", lote_serial: "L-77" })
+    .forEach(([k, v]) => { fila[enc.indexOf(k)] = v; });
+  e.enviados.length = 0; e.estado.whapi = [];
+  e.g.revisarAlertas();
+  assert.strictEqual(e.enviados.length, 0);
+  assert.strictEqual(e.estado.whapi.length, 1);
+  const c = e.estado.whapi[0].cuerpo;
+  assert.strictEqual(c.to, "120363390348790920@g.us");
+  assert.ok(/PRIORIDAD ALTA/.test(c.body) && /BOMBA: x/.test(c.body) && /Motivo guardado/.test(c.body) && /L-77/.test(c.body));
+  assert.strictEqual(filaDe(e, CLAVE_DM)[0].enviado, "SI");
+});
+
+prueba("reintento: no aplica a 466, a las de mas de 3 dias, a la carga inicial ni con el listado caido", () => {
+  const con = (cambios, preparar) => {
+    const e = entornoReintento();
+    e.g.revisarAlertas();
+    const enc = e.hojas.Historico.d[0], fila = e.hojas.Historico.d.find((f) => f[0] === CLAVE_DM);
+    Object.entries(cambios).forEach(([k, v]) => { fila[enc.indexOf(k)] = v; });
+    if (preparar) preparar(e);
+    e.enviados.length = 0;
+    return e;
+  };
+  const hace = (dias) => new Date(Date.now() - dias * 24 * 3600 * 1000);
+  const mensajes = (e) => e.enviados.filter((x) => /424-2026/.test(x.cuerpo.message || x.cuerpo.caption || "")).length;
+  let e = con({ enviado: "NO_ENVIADO_466" }); e.g.revisarAlertas(); assert.strictEqual(mensajes(e), 0);
+  e = con({ enviado: "ERROR", fecha_deteccion: hace(3.1) }); e.g.revisarAlertas(); assert.strictEqual(mensajes(e), 0);
+  e = con({ enviado: "ERROR", fecha_deteccion: hace(2.9) }); e.g.revisarAlertas(); assert.strictEqual(mensajes(e), 1);
+  e = con({ enviado: "ERROR" }); e.g.cargaInicial(1); assert.strictEqual(e.enviados.length, 0);
+  e = con({ enviado: "ERROR" }, (x) => { x.estado.html.DM = ENVOLTURA([]); }); e.g.revisarAlertas(); assert.strictEqual(mensajes(e), 0);
+  assert.strictEqual(filaDe(e, CLAVE_DM)[0].enviado, "ERROR");
+  // En seco: muestra el mensaje, no envia ni cambia la fila.
+  e = con({ enviado: "ERROR" }); e.g.probarSinEnviar();
+  assert.strictEqual(e.enviados.length, 0);
+  assert.ok(e.registro.some((l) => /Reintento de envio: DM:AS:424-2026/.test(l)));
+  assert.strictEqual(filaDe(e, CLAVE_DM)[0].enviado, "ERROR");
+  // Si la alerta ya no esta en la primera pagina, sale con lo registrado en el Historico.
+  e = con({ enviado: "ERROR" }, (x) => { x.estado.html.DM = PAGINA_NUEVA([tarjeta({ dir: "dd", numero: "430–2026", titulo: "Alerta sanitaria sobre: OTRO", slug: "otro-430", fecha: "22-12-2026", pdfId: 430 })]); });
+  e.g.revisarAlertas();
+  assert.strictEqual(mensajes(e), 1);
+  assert.ok(e.enviados.every((x) => !/undefined|null/.test(x.cuerpo.message || "")));
+});
+
 const URL_PDF_MED = (archivo) => "https://app.invima.gov.co/alertas/ckfinder/userfiles/files/ALERTAS%20SANITARIAS/medicamentos_pbiologicos/2026/OCTUBRE/" + archivo;
 
 function pdfConFoto() {
