@@ -11,7 +11,7 @@ Proyecto hermano de [alertas-whatsapp-farmacovigilancia](https://github.com/jsaa
 Después de cada alerta enviada de forma individual, el bot envía al mismo grupo una encuesta de WhatsApp (`sendPoll` de GREEN-API, una sola respuesta):
 
 ```
-🔴 Alerta sanitaria No. 329-2026 (MED): ¿recibió y socializó esta información en su servicio?
+🔴 Alerta sanitaria No. 329-2026 (medicamento): ¿recibió y socializó esta información en su servicio?
 ( ) ✅ Sí
 ( ) ❌ No
 ```
@@ -110,7 +110,9 @@ sequenceDiagram
             B->>G: sendMessage (solo texto)
         end
     else Dispositivo médico (DM)
-        B->>G: sendMessage (solo texto)
+        B->>I: Descarga el anexo del fabricante
+        B->>B: La API de Claude elige la imagen del dispositivo, o ninguna (FotoDM.gs)
+        B->>G: Foto + texto al pie, o solo texto (por Whapi si está configurado)
     end
     G->>W: Alerta
     opt Solo 🔴 ALTA y 🟠 MEDIA
@@ -123,8 +125,9 @@ sequenceDiagram
 Mensaje que llega al grupo:
 
 ```
-[foto del producto, solo MED]
-[INVIMA-MED] 🔴 *PRIORIDAD ALTA* · 💊 Medicamentos y productos biológicos
+[foto del producto, si la hay]
+💊 *MEDICAMENTO · FARMACOVIGILANCIA*
+🔴 *PRIORIDAD ALTA* · [INVIMA-MED]
 *Alerta sanitaria No. 329-2026*
 
 📌 FALSIFICACIÓN DEL PRODUCTO BUSCAPINA® COMPOSITUM NF ... LOTE F0537A
@@ -140,7 +143,7 @@ Mensaje que llega al grupo:
 _Bot Alertas INVIMA · Ecosistema de Vigilancia Digital del Servicio Farmacéutico HDV_
 _Desarrollado por el QF Juan Pablo Saavedra_
 
-🔴 Alerta sanitaria No. 329-2026 (MED): ¿recibió y socializó esta información en su servicio?
+🔴 Alerta sanitaria No. 329-2026 (medicamento): ¿recibió y socializó esta información en su servicio?
 ( ) ✅ Sí
 ( ) ❌ No
 ```
@@ -283,6 +286,8 @@ Valores de `enviado`: `SI`, `PENDIENTE` (se escribe antes de enviar), `ERROR`, `
 - **Contacto para dudas:** cada alerta termina con `❓ Dudas: QF Juan Pablo Saavedra HDV · https://wa.me/573245844408` (`CONTACTO_DUDAS`): el enlace abre el chat del QF, sin envío ni consumo de cuota.
 - **Listado ilegible** (HTTP ≠ 200 o 0 ítems en la primera página; el `Log` guarda título y texto de la página recibida): fila de error en `Log` y un aviso `[INVIMA] ⚠️ No se pudo leer el listado` como máximo una vez al día.
 - **Foto del producto:** si la página de detalle trae *Registro fotográfico* (imágenes PNG del sitio, cualquier categoría), la alerta se envía con la primera imagen y el texto al pie (`sendFileByUrl`: GREEN-API la toma de la URL de INVIMA). Si no hay galería, en medicamentos se intenta la foto JPEG del PDF (el JPEG más grande ≥ 15 KB, sin las franjas de encabezado) con el texto completo de la alerta al pie (`sendFileByUpload`, al servidor de medios `GA_MEDIA_URL` o, si no existe, el de `GA_API_URL` con `media` en lugar de `api`). Si no hay galería ni foto en el PDF, el texto pasa de 1.024 caracteres o el envío de la foto falla (salvo 466), sale como texto. Cuenta como un mensaje. Los PDF del sitio nuevo (30/10/2026) guardan las fotos del producto en PNG, que el bot no puede extraer; por eso la galería de la página es la fuente principal. Se desactiva con `FOTO_EN_ALERTAS = false`.
+- **Foto en dispositivos médicos (`FotoDM.gs`):** la página y el PDF de INVIMA no traen foto; se busca en el anexo del fabricante y la API de Claude elige la imagen que muestra el dispositivo. Si ninguna sirve, la alerta sale como texto.
+- **Whapi en dispositivos médicos (`DestinoDM.gs`):** con `WHAPI_TOKEN` y `GA_CHAT_ID_DM`, lo de DM sale por Whapi; si falla, por GREEN-API a `GA_CHAT_ID`.
 - **GREEN-API:** solo `sendMessage`, `sendFileByUrl`, `sendFileByUpload` y `sendPoll` a `GA_CHAT_ID`, y `lastIncomingMessages` (lectura) en `buscarIdGrupo()`. No se usan `checkWhatsapp` ni `getContacts`. Ante HTTP 466 (cuota) se registra en `Log` y no se intenta ningún otro envío en esa ejecución.
 
 ## Formato del mensaje
@@ -290,7 +295,8 @@ Valores de `enviado`: `SI`, `PENDIENTE` (se escribe antes de enviar), `ERROR`, `
 Usa el formato de WhatsApp (`*negrita*`, `_cursiva_`, viñetas) y emojis (generados con `String.fromCodePoint`).
 
 ```
-[INVIMA-DM] 🔴 *PRIORIDAD ALTA* · 🩺 Dispositivos médicos y otras tecnologías
+🩺 *DISPOSITIVO MÉDICO · TECNOVIGILANCIA*
+🔴 *PRIORIDAD ALTA* · [INVIMA-DM]
 *Informe de seguridad No. 149-2026*
 
 📌 Cementos óseos con gentamicina Heraeus® ... PALACOS® R+G...
@@ -311,7 +317,8 @@ _Bot Alertas INVIMA · Ecosistema de Vigilancia Digital del Servicio Farmacéuti
 _Desarrollado por el QF Juan Pablo Saavedra_
 ```
 
-- Categorías con el nombre oficial de INVIMA: `💊 Medicamentos y productos biológicos`, `🩺 Dispositivos médicos y otras tecnologías`, `🍽️ Alimentos y bebidas`, `🧴 Cosméticos, aseo y plaguicidas`. Nivel: 🔴 ALTA, 🟠 MEDIA, ⚪ BAJA.
+- Primera línea por clase de producto: `💊 *MEDICAMENTO · FARMACOVIGILANCIA*`, `🩺 *DISPOSITIVO MÉDICO · TECNOVIGILANCIA*` o `🧪 *REACTIVO DE DIAGNÓSTICO · REACTIVOVIGILANCIA*`.
+- En el resumen semanal y los agrupados, categorías con el nombre oficial de INVIMA: `💊 Medicamentos y productos biológicos`, `🩺 Dispositivos médicos y otras tecnologías`, `🍽️ Alimentos y bebidas`, `🧴 Cosméticos, aseo y plaguicidas`. Nivel: 🔴 ALTA, 🟠 MEDIA, ⚪ BAJA.
 - El título se muestra sin "Alerta sanitaria sobre:" (ya va en el encabezado).
 - La fecha se muestra como la publica INVIMA (`dd-mm-aaaa`), tomada de la página de detalle (*Publicada el …*) o, si no, del listado. Si el año no coincide con el de la alerta, se muestra `📅 Detectada: <fecha>`.
 - Con `MOSTRAR_RECOMENDACION_IPS = true` se agrega `🩺 Recomendación INVIMA para IPS y profesionales` (≤ 350 caracteres); si con ella el texto no cabe como pie de foto, la alerta de medicamentos sale con la foto y sin la recomendación.
@@ -335,6 +342,10 @@ _Desarrollado por el QF Juan Pablo Saavedra_
 | `instalarDisparadores()` | Recrea los disparadores | No |
 | `revisarAlertas()` | Función principal | **Sí** |
 | `probarIa()` (`IA.gs`) | Lee con la API de Claude el PDF de la alerta más reciente de cada fuente y muestra en el registro lo extraído y el mensaje que saldría | No |
+| `probarFotoDm()` (`FotoDM.gs`) | Elige la foto de las alertas DM de la primera página y muestra el mensaje de la más reciente (usa la API de Claude) | No |
+| `verDestinosDm()`, `canalWhapiDm()` (`DestinoDM.gs`) | Grupos de destino, activadores y canal de Whapi | No |
+| `pasarDmAWhapi()`, `volverDmAlGrupoPorDefecto()`, `programarDmEnTv()` (`DestinoDM.gs`) | Cambian el destino de las alertas DM | No |
+| `enviarPruebaDmWhapi()` (`DestinoDM.gs`) | Alerta DM de prueba con foto y encuesta, solo por Whapi y solo a PRUEBA BOT | **Sí** (2 mensajes) |
 | `enviarPruebaAlerta()` | Envía a `GA_CHAT_ID` un mensaje marcado como prueba (con la foto del producto si es MED), con una alerta ALTA real; no escribe en la hoja | **Sí** (1 mensaje) |
 | `resumenSemanal()` | Resumen semanal | **Sí** |
 | `vistaPrevia()` | Muestra en el registro el mensaje de cada alerta de la página 0, esté o no en el `Historico` | No |
