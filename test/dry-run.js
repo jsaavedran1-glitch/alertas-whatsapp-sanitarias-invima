@@ -14,9 +14,11 @@ const util = require("util");
 const assert = require("assert");
 
 const TOKEN = "TOKEN-SECRETO-DE-PRUEBA";
-// Apps Script comparte el ambito global entre archivos: se cargan Codigo.gs e IA.gs (sin ANTHROPIC_API_KEY la IA no actua).
+// Apps Script comparte el ambito global entre archivos: se cargan todos los .gs (sin ANTHROPIC_API_KEY la IA no actua).
 const CODIGO = fs.readFileSync(path.join(__dirname, "..", "Codigo.gs"), "utf8") + "\n" +
-  fs.readFileSync(path.join(__dirname, "..", "IA.gs"), "utf8");
+  fs.readFileSync(path.join(__dirname, "..", "IA.gs"), "utf8") + "\n" +
+  fs.readFileSync(path.join(__dirname, "..", "FotoDM.gs"), "utf8") + "\n" +
+  fs.readFileSync(path.join(__dirname, "..", "DestinoDM.gs"), "utf8");
 
 // ---------------------------------------------------------------------
 // HTML de ejemplo (marcado real observado con volcarMuestraHtml)
@@ -247,6 +249,14 @@ function crearEntorno(opciones = {}) {
           }
           return { getResponseCode: () => estado.codigoGreen, getContentText: () => '{"idMessage":"X"}' };
         }
+        // Whapi (DestinoDM.gs): responde estado.codigoWhapi (200 por defecto) y guarda la llamada.
+        if (/gate\.whapi\.cloud/.test(url)) {
+          if (/\/health$/.test(url)) return { getResponseCode: () => 200, getContentText: () => '{"channel_id":"X-1","status":{"text":"AUTH"}}' };
+          (estado.whapi = estado.whapi || []).push({ ruta: url.split("/").pop(), headers: opts.headers,
+            cuerpo: typeof opts.payload === "string" ? JSON.parse(opts.payload) : opts.payload });
+          const codigo = (estado.codigoWhapi || {})[url.split("/").pop()] || 200;
+          return { getResponseCode: () => codigo, getContentText: () => "error " + opts.headers.Authorization };
+        }
         // API de Claude (IA.gs): responde estado.respuestaIa ({ codigo, cuerpo }) y guarda la llamada.
         if (/api\.anthropic\.com/.test(url)) {
           (estado.llamadasIa = estado.llamadasIa || []).push({ headers: opts.headers, cuerpo: JSON.parse(opts.payload) });
@@ -417,7 +427,7 @@ prueba("fuentes ALI y COS: direccion da/dc, etiqueta propia y carga inicial por 
   estado.html.ALI = PAGINA_NUEVA(TARJETAS_ALI.concat([tarjeta({ dir: "da", numero: "362–2026", titulo: "Leche en polvo marca QRS adulterada",
     slug: "leche-qrs", fecha: "30-10-2026", clase: "Producto fraudulento", pdfId: "12970" })]));
   g.revisarAlertas();
-  const alerta = enviados.filter((e) => String(e.cuerpo.message || "").startsWith("[INVIMA-ALI]"));
+  const alerta = enviados.filter((e) => String(e.cuerpo.message || "").includes(" · [INVIMA-ALI]\n"));
   assert.strictEqual(alerta.length, 1);
   assert.ok(alerta[0].cuerpo.message.includes("*Alerta sanitaria No. 362-2026*") && alerta[0].cuerpo.message.includes("Alimentos y bebidas"));
   assert.ok(!enviados.some((e) => String(e.cuerpo.message || "").includes("360-2026")), "lo de la carga inicial no se envia");
@@ -599,8 +609,8 @@ prueba("destino por fuente: DM va a GA_CHAT_ID_DM y MED a GA_CHAT_ID; sin la pro
   e.g.cargaInicial();
   nuevas(e.estado);
   e.g.revisarAlertas();
-  const dm = e.enviados.filter((x) => x.cuerpo && String(x.cuerpo.message || x.cuerpo.caption || "").startsWith("[INVIMA-DM]"));
-  const med = e.enviados.filter((x) => x.cuerpo && String(x.cuerpo.message || x.cuerpo.caption || "").startsWith("[INVIMA-MED]"));
+  const dm = e.enviados.filter((x) => x.cuerpo && String(x.cuerpo.message || x.cuerpo.caption || "").startsWith("\u{1FA7A} *DISPOSITIVO MÉDICO"));
+  const med = e.enviados.filter((x) => x.cuerpo && String(x.cuerpo.message || x.cuerpo.caption || "").startsWith("\u{1F48A} *MEDICAMENTO"));
   assert.ok(dm.length >= 1 && med.length >= 1, "hay alertas DM y MED");
   assert.ok(dm.every((x) => x.cuerpo.chatId === TV), "DM al grupo de TV");
   assert.ok(med.every((x) => x.cuerpo.chatId === PROD), "MED al grupo por defecto");
@@ -753,16 +763,17 @@ prueba("formato del mensaje inmediato", () => {
   const reglas = g.cargarReglas_(g.abrirHoja_());
   const it = g.clasificar_(g.parsearListado_(ENVOLTURA(DM_FILAS), "DM")[1], reglas);
   const lineas = g.formatearMensaje_(it).split("\n");
-  assert.deepStrictEqual(lineas.slice(0, 5), [
-    "[INVIMA-DM] \u{1F534} *PRIORIDAD ALTA* · \u{1FA7A} Dispositivos médicos y otras tecnologías",
+  assert.deepStrictEqual(lineas.slice(0, 6), [
+    "\u{1FA7A} *DISPOSITIVO MÉDICO · TECNOVIGILANCIA*",
+    "\u{1F534} *PRIORIDAD ALTA* · [INVIMA-DM]",
     "*Informe de seguridad No. 149-2026*",
     "",
     "\u{1F4CC} Cementos óseos con gentamicina Heraeus® Cemento óseo radiopaco a base de PMMA PALACOS® R+G...",
     "\u{1F4C5} Publicada: 19-10-2026"
   ]);
-  assert.strictEqual(lineas[5], "\u{1F194} ID INVIMA: DI2609-00541 · Estado: SEGUIMIENTO");
-  assert.strictEqual(lineas[7], "\u{1F3E5} *Coincidencia HDV:*");
-  assert.strictEqual(lineas[8], "• GENTAMICINA: Cemento óseo con gentamicina (DM-0457)");
+  assert.strictEqual(lineas[6], "\u{1F194} ID INVIMA: DI2609-00541 · Estado: SEGUIMIENTO");
+  assert.strictEqual(lineas[8], "\u{1F3E5} *Coincidencia HDV:*");
+  assert.strictEqual(lineas[9], "• GENTAMICINA: Cemento óseo con gentamicina (DM-0457)");
   assert.ok(lineas.some((l) => l.startsWith("\u{1F4C4} PDF: https://app.invima.gov.co/alertas/ckfinder/")));
   assert.strictEqual(lineas.slice(-2).join("\n"), "_Bot Alertas INVIMA · Ecosistema de Vigilancia Digital del Servicio Farmacéutico HDV_\n_Desarrollado por el QF Juan Pablo Saavedra_");
 });
@@ -807,10 +818,10 @@ prueba("revisarAlertas envia todas las alertas nuevas (ALTA primero, tambien BAJ
   g.revisarAlertas();
   assert.strictEqual(enviados.length, 2, "ALTA y BAJA, sin encuesta (desactivada en este entorno)");
   assert.ok(enviados.every((e) => e.cuerpo.chatId === "120363412506101174@g.us"));
-  assert.ok(enviados[0].cuerpo.message.startsWith("[INVIMA-MED] \u{1F534} *PRIORIDAD ALTA* · \u{1F48A} Medicamentos y productos biológicos\n*Alerta sanitaria No. 331-2026*"), "ALTA primero");
+  assert.ok(enviados[0].cuerpo.message.startsWith("\u{1F48A} *MEDICAMENTO · FARMACOVIGILANCIA*\n\u{1F534} *PRIORIDAD ALTA* · [INVIMA-MED]\n*Alerta sanitaria No. 331-2026*"), "ALTA primero");
   assert.ok(enviados[0].cuerpo.message.includes("*Coincidencia HDV:*\n• Vigilancia: Butilbromuro de hioscina"));
   assert.ok(enviados[0].cuerpo.message.includes("\u2753 Dudas: QF Juan Pablo Saavedra HDV · https://wa.me/573245844408\n\n_Bot Alertas INVIMA"));
-  assert.ok(enviados[1].cuerpo.message.startsWith("[INVIMA-MED] ⚪ *PRIORIDAD BAJA*"));
+  assert.ok(enviados[1].cuerpo.message.includes("\n⚪ *PRIORIDAD BAJA* · [INVIMA-MED]\n"));
   assert.ok(enviados[1].cuerpo.message.includes("PRODUCTO HOMEOPÁTICO X"));
   const porClave = Object.fromEntries(hojas.Historico.filas().map((f) => [f.clave, f]));
   assert.strictEqual(porClave["MED:AS:331-2026"].enviado, "SI");
@@ -958,11 +969,11 @@ prueba("alerta MED con foto: sendFileByUpload al servidor de medios con el texto
   assert.ok(foto.url.startsWith("https://7107.media.greenapi.com/waInstance710722693364/sendFileByUpload/"));
   assert.strictEqual(foto.contentType, undefined, "multipart, no JSON");
   assert.strictEqual(foto.cuerpo.chatId, "120363412506101174@g.us");
-  assert.ok(foto.cuerpo.caption.startsWith("[INVIMA-MED] \u{1F534} *PRIORIDAD ALTA*"));
+  assert.ok(foto.cuerpo.caption.startsWith("\u{1F48A} *MEDICAMENTO · FARMACOVIGILANCIA*\n\u{1F534} *PRIORIDAD ALTA*"));
   assert.strictEqual(foto.cuerpo.fileName, "MED_AS_331-2026.jpg");
   assert.strictEqual(foto.cuerpo.file.tipo, "image/jpeg");
   assert.strictEqual(foto.cuerpo.file.bytes.length, 59004, "la foto, no el banner");
-  assert.ok(enviados[1].cuerpo.message.startsWith("[INVIMA-DM]"));
+  assert.ok(enviados[1].cuerpo.message.startsWith("\u{1FA7A} *DISPOSITIVO MÉDICO · TECNOVIGILANCIA*"));
   assert.ok(!urlsInvima.some((u) => u.includes("Dispositivos_Medicos") && u.endsWith(".pdf")), "no descarga PDF de DM");
   const porClave = Object.fromEntries(hojas.Historico.filas().map((f) => [f.clave, f]));
   assert.strictEqual(porClave["MED:AS:331-2026"].enviado, "SI");
@@ -1008,7 +1019,7 @@ prueba("si la foto falla se envia como texto; sin PDF tambien; 466 en la foto no
   e.g.revisarAlertas();
   assert.strictEqual(JSON.stringify(e.enviados.slice(0, 3).map((x) => x.url.split("/")[4])),
     JSON.stringify(["sendFileByUpload", "sendMessage", "sendMessage"]));
-  assert.ok(e.enviados[1].cuerpo.message.startsWith("[INVIMA-MED]"));
+  assert.ok(e.enviados[1].cuerpo.message.startsWith("\u{1F48A} *MEDICAMENTO · FARMACOVIGILANCIA*"));
 
   e = entornoConAlertaMed();
   e.estado.pdfs = {};                              // PDF no disponible (404)
@@ -1045,7 +1056,7 @@ prueba("encuesta de socializacion despues de cada alerta individual (foto o text
   assert.strictEqual(JSON.stringify(metodos), JSON.stringify(["sendFileByUpload", "sendPoll", "sendMessage", "sendPoll"]));
   const poll = e.enviados[1].cuerpo;
   assert.strictEqual(poll.chatId, "120363412506101174@g.us");
-  assert.strictEqual(poll.message, "\u{1F534} Alerta sanitaria No. 331-2026 (MED): ¿recibió y socializó esta información en su servicio?");
+  assert.strictEqual(poll.message, "\u{1F534} Alerta sanitaria No. 331-2026 (medicamento): ¿recibió y socializó esta información en su servicio?");
   assert.strictEqual(poll.options[0].optionName, "\u2705 Sí");
   assert.strictEqual(poll.options[1].optionName, "\u274C No");
   assert.strictEqual(poll.options.length, 2);
@@ -1311,6 +1322,100 @@ prueba("IA.gs: lee hasta 30 PDF por ejecucion (el 13/11/2026 llegaron 10 alertas
   assert.ok(items.slice(0, 30).every((it) => e.g.lineaIa_(it)), "las primeras 30 llevan el motivo");
   assert.ok(!e.g.lineaIa_(items[30]), "la 31 queda sin IA");
   assert.ok(e.registro.some((l) => l.includes("limite de la ejecucion alcanzado") && l.includes("1")));
+});
+
+prueba("rotulo por clase: medicamento, dispositivo medico y reactivo (Programa de vigilancia) se distinguen", () => {
+  const { g } = entornoListo();
+  const linea = (fuente, programa) => g.rotuloFuente_({ fuente, programa });
+  assert.strictEqual(linea("MED", "Farmacovigilancia"), "\u{1F48A} *MEDICAMENTO · FARMACOVIGILANCIA*");
+  assert.strictEqual(linea("DM", "Tecnovigilancia"), "\u{1FA7A} *DISPOSITIVO MÉDICO · TECNOVIGILANCIA*");
+  assert.strictEqual(linea("DM", undefined), "\u{1FA7A} *DISPOSITIVO MÉDICO · TECNOVIGILANCIA*");
+  assert.strictEqual(linea("DM", "Reactivovigilancia"), "\u{1F9EA} *REACTIVO DE DIAGNÓSTICO · REACTIVOVIGILANCIA*");
+  assert.strictEqual(linea("COS"), g.etiquetaFuente_("COS"));
+});
+
+prueba("FotoDM.gs: la IA elige la imagen del anexo que muestra el dispositivo; 0, IA apagada o error -> texto", () => {
+  const ascii = (t) => Array.from(Buffer.from(t, "latin1"));
+  const img = (w, h, n) => ascii("<< /Subtype /Image /Width " + w + " /Height " + h + " /Filter /DCTDecode >>\nstream\n")
+    .concat([0xFF, 0xD8], Array(n).fill(0x41), [0xFF, 0xD9], ascii("\nendstream\n"));
+  const anexo = "https://www.invima.gov.co/anexos/424/pdf";
+  // Logo grande (90 KB), foto de 10 KB (el umbral anterior de 15 KB la descartaba), repetida, y un icono de 2 KB.
+  const pdf = ascii("%PDF-1.4\n").concat(img(800, 400, 90000), img(300, 200, 10240), img(300, 200, 10240), img(64, 64, 2048));
+  const correr = (cuerpo, props) => {
+    const e = entornoListo({ props: props || { ANTHROPIC_API_KEY: "sk-ant-prueba" } });
+    e.estado.pdfs = { [anexo]: pdf };
+    e.estado.respuestaIa = cuerpo;
+    const it = { clave: "DM:AS:424-2026", fuente: "DM", tipoCodigo: "AS", numero: "424", anio: "2026", nivel: "MEDIA",
+      titulo: "Bomba de infusion X", url: "https://ejemplo.invalid/a.pdf", anexos: [anexo] };
+    return { e, r: e.g.enviarAlerta_(e.g.formatearMensaje_(it), it, true) };
+  };
+  const ia = (imagen, clase) => ({ codigo: 200, cuerpo: { stop_reason: "end_turn", usage: { input_tokens: 900, output_tokens: 40 },
+    content: [{ type: "text", text: JSON.stringify({ imagen, clase, descripcion: "Bomba de infusion" }) }] } });
+
+  let x = correr(ia(2, "fotografia"));
+  assert.strictEqual(x.r.foto, true);
+  assert.strictEqual(x.e.enviados[0].url.split("/")[4], "sendFileByUpload");
+  assert.strictEqual(x.e.enviados[0].cuerpo.file.bytes.length, 10244, "la foto elegida, no el logo mas grande");
+  const llamada = x.e.estado.llamadasIa[0].cuerpo;
+  assert.strictEqual(llamada.messages[0].content.filter((b) => b.type === "image").length, 2, "sin repetidas ni iconos");
+  assert.ok(!("tool_choice" in llamada));
+
+  x = correr(ia(0, "ninguna"));
+  assert.deepStrictEqual(x.e.enviados.map((y) => y.url.split("/")[4]), ["sendMessage"]);
+  x = correr(ia(9, "fotografia"));
+  assert.deepStrictEqual(x.e.enviados.map((y) => y.url.split("/")[4]), ["sendMessage"], "numero fuera de rango");
+  x = correr({ codigo: 401, cuerpo: "invalid x-api-key sk-ant-prueba" });
+  assert.deepStrictEqual(x.e.enviados.map((y) => y.url.split("/")[4]), ["sendMessage"]);
+  assert.ok(!x.e.registro.join("\n").includes("sk-ant-prueba"), "la clave no aparece en el registro");
+  x = correr(ia(1, "fotografia"), {});
+  assert.deepStrictEqual(x.e.enviados.map((y) => y.url.split("/")[4]), ["sendMessage"]);
+  assert.ok(!x.e.estado.llamadasIa, "sin clave no se consulta la IA");
+});
+
+prueba("DM por Whapi: solo con WHAPI_TOKEN y GA_CHAT_ID_DM; MED sigue por GREEN-API; si Whapi falla, GREEN-API al grupo por defecto", () => {
+  const TV = "120363390348790920@g.us", PROD = "120363412506101174@g.us", W = "token-whapi-de-prueba";
+  const correr = (props, codigos, encuesta) => {
+    const e = entornoConAlertaMed({ props, encuesta });
+    e.estado.codigoWhapi = codigos;
+    e.g.revisarAlertas();
+    e.w = (e.estado.whapi || []).map((x) => x.ruta);
+    e.verde = e.enviados.map((x) => x.url.split("/")[4] + ">" + (x.cuerpo.chatId === PROD ? "FV" : "TV"));
+    e.dm = e.hojas.Historico.filas().find((f) => f.clave === "DM:AS:356-2026").enviado;
+    e.med = e.hojas.Historico.filas().find((f) => f.clave === "MED:AS:331-2026").enviado;
+    assert.ok(!e.registro.join("\n").includes(W), "el token no aparece en el registro");
+    return e;
+  };
+  let e = correr({ WHAPI_TOKEN: W, GA_CHAT_ID_DM: TV }, {}, true);
+  assert.deepStrictEqual(e.w, ["text", "poll"]);
+  assert.strictEqual(e.estado.whapi[0].cuerpo.to, TV);
+  assert.ok(e.estado.whapi[0].cuerpo.body.startsWith("\u{1FA7A} *DISPOSITIVO MÉDICO"));
+  assert.strictEqual(JSON.stringify(e.estado.whapi[1].cuerpo.options), JSON.stringify(["\u2705 Sí", "\u274C No"]));
+  assert.strictEqual(e.estado.whapi[1].cuerpo.count, 1);
+  assert.deepStrictEqual(e.verde, ["sendFileByUpload>FV", "sendPoll>FV"], "MED no cambia");
+  assert.strictEqual(e.dm + e.med, "SISI");
+
+  e = correr({ WHAPI_TOKEN: W }, {});               // token sin destino: todo como hoy
+  assert.ok(e.w.length === 0 && e.verde.length === 2 && e.verde.every((v) => v.endsWith(">FV")));
+  e = correr({ GA_CHAT_ID_DM: TV }, {});            // destino sin token: GREEN-API al grupo de TV (plan del 01/01/2027)
+  assert.ok(e.w.length === 0 && e.verde.includes("sendMessage>TV"));
+
+  e = correr({ WHAPI_TOKEN: W, GA_CHAT_ID_DM: TV }, { text: 402 }, true);
+  assert.deepStrictEqual(e.w, ["text"], "tras el fallo la encuesta tampoco va por Whapi");
+  assert.ok(e.verde.includes("sendMessage>FV") && !e.verde.some((v) => v.endsWith(">TV")));
+  assert.strictEqual(e.dm + e.med, "SISI", "el limite de Whapi no detiene MED");
+
+  // Foto por Whapi; si la imagen falla, el texto sale igual por Whapi.
+  for (const [codigos, rutas] of [[{}, ["image"]], [{ image: 413 }, ["image", "text"]]]) {
+    const f = entornoListo({ props: { WHAPI_TOKEN: W, GA_CHAT_ID_DM: TV } });
+    f.estado.codigoWhapi = codigos;
+    f.g.fotoAnexos_ = () => ({ bytes: [1, 2, 3], kb: 9, ancho: 300, alto: 200 });
+    f.g.FUENTE_ENVIO_ = "DM";
+    const r = f.g.enviarAlerta_("hola", { clave: "DM:AS:1-2026", fuente: "DM", tipoCodigo: "AS", numero: "1", anio: "2026", nivel: "ALTA", titulo: "x" }, true);
+    assert.ok(r.ok);
+    assert.deepStrictEqual(f.estado.whapi.map((x) => x.ruta), rutas);
+    assert.strictEqual(f.estado.whapi[0].cuerpo.media.tipo, "image/jpeg");
+    assert.strictEqual(f.enviados.length, 0);
+  }
 });
 
 console.log("\nOK: dry run completo, sin llamadas a APIs externas.");

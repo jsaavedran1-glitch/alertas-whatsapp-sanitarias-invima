@@ -952,6 +952,28 @@ function etiquetaFuente_(fuente) {
   return fuente;
 }
 
+// Clase de producto y programa de vigilancia. En la direccion de dispositivos INVIMA publica tambien
+// reactivos de diagnostico in vitro: los distingue el campo «Programa de vigilancia» de la pagina.
+function claseFuente_(it) {
+  if (it.fuente === "MED") return { emoji: E.MED, nombre: "medicamento", programa: "farmacovigilancia" };
+  if (it.fuente === "DM" && /REACTIVO/.test(normalizar_(it.programa || ""))) {
+    return { emoji: 0x1F9EA, nombre: "reactivo de diagn\u00f3stico", programa: "reactivovigilancia" };
+  }
+  if (it.fuente === "DM") return { emoji: E.DM, nombre: "dispositivo m\u00e9dico", programa: "tecnovigilancia" };
+  return null;
+}
+
+// Primera linea del mensaje: "<emoji> *DISPOSITIVO MEDICO · TECNOVIGILANCIA*".
+function rotuloFuente_(it) {
+  var c = claseFuente_(it);
+  return c ? emoji_(c.emoji) + " *" + (c.nombre + " \u00b7 " + c.programa).toUpperCase() + "*" : etiquetaFuente_(it.fuente);
+}
+
+function nombreFuente_(it) {
+  var c = claseFuente_(it);
+  return c ? c.nombre : it.fuente;
+}
+
 function encabezado_(it) {
   var base = it.tipoCodigo === "IS" ? "Informe de seguridad" : "Alerta sanitaria";
   return base + (it.numero ? " No. " + it.numero + "-" + it.anio : "");
@@ -995,7 +1017,8 @@ function lineasSinNovedades_() {
 // como pie de foto.
 function formatearMensaje_(it, sinRecomendacion) {
   var lineas = [
-    "[INVIMA-" + it.fuente + "] " + emojiNivel_(it.nivel) + " *PRIORIDAD " + it.nivel + "* · " + etiquetaFuente_(it.fuente),
+    rotuloFuente_(it),
+    emojiNivel_(it.nivel) + " *PRIORIDAD " + it.nivel + "* · [INVIMA-" + it.fuente + "]",
     "*" + encabezado_(it) + "*",
     "",
     emoji_(E.TITULO) + " " + tituloCorto_(it.titulo),
@@ -1101,9 +1124,9 @@ function enviarAlerta_(mensaje, it, enviarReal) {
 }
 
 // Pregunta de la encuesta, p. ej.:
-// "<rojo> Alerta sanitaria No. 329-2026 (MED): ¿recibió y socializó esta información en su servicio?"
+// "<rojo> Alerta sanitaria No. 329-2026 (medicamento): ¿recibió y socializó esta información en su servicio?"
 function preguntaEncuesta_(it) {
-  return emojiNivel_(it.nivel) + " " + encabezado_(it) + " (" + it.fuente + "): " +
+  return emojiNivel_(it.nivel) + " " + encabezado_(it) + " (" + nombreFuente_(it) + "): " +
     "\u00bfrecibi\u00f3 y socializ\u00f3 esta informaci\u00f3n en su servicio?";
 }
 
@@ -1143,7 +1166,7 @@ function fotoProducto_(it) {
 }
 
 // Foto desde los anexos PDF de la pagina de detalle (comunicado del fabricante). Revisa hasta
-// MAX_ANEXOS_FOTO anexos; si ninguno trae una foto util (ver fotosCandidatas_), la alerta sale como texto.
+// MAX_ANEXOS_FOTO anexos; si ninguno muestra el dispositivo (FotoDM.gs), la alerta sale como texto.
 function fotoAnexos_(it) {
   var anexos = (it.anexos || []).slice(0, MAX_ANEXOS_FOTO);
   for (var i = 0; i < anexos.length; i++) {
@@ -1152,30 +1175,13 @@ function fotoAnexos_(it) {
       if (resp.getResponseCode() !== 200) continue;
       var bytes = resp.getBlob().getBytes();
       if (bytes.length > MAX_KB_ANEXO * 1024) continue;
-      var foto = elegirFoto_(extraerJpegsPdf_(bytes).jpegs);
+      var foto = elegirFotoDispositivo_(it, extraerJpegsPdf_(bytes).jpegs); // FotoDM.gs
       if (foto) return foto;
     } catch (e) {
       Logger.log("[%s] Anexo sin foto (%s).", it.clave, e);
     }
   }
   return null;
-}
-
-// Diagnostico (sin WhatsApp ni escritura en la hoja): para cada alerta de la pagina 0 de las fuentes
-// FUENTES_FOTO_ANEXO indica cuantos anexos tiene y si traen foto.
-function probarFotoAnexos() {
-  var ss = abrirHoja_();
-  leerFuentes_(ss).forEach(function(f) {
-    if (FUENTES_FOTO_ANEXO.indexOf(f.fuente) < 0) return;
-    var r = descargar_(urlPagina_(f.url, 0));
-    var items = (r.codigo === 200) ? parsearListado_(r.html, f.fuente) : [];
-    items.forEach(function(it) {
-      leerDetalle_(it);
-      var foto = fotoAnexos_(it);
-      Logger.log("[%s] anexos: %s; foto: %s", it.clave, (it.anexos || []).length,
-        foto ? foto.kb + " KB " + foto.ancho + "x" + foto.alto : "ninguna");
-    });
-  });
 }
 
 // Las imagenes del sitio de INVIMA (/web/image/<id>) son PNG y su URL no trae extension.
@@ -1191,12 +1197,16 @@ function nombreFoto_(it, url) {
 var FUENTE_ENVIO_ = "";
 
 function chatDestino_(props) {
+  if (FUENTE_ENVIO_ === "DM" && DDM_WHAPI_CAIDO_) return props.getProperty("GA_CHAT_ID"); // respaldo de DestinoDM.gs
   var porFuente = FUENTE_ENVIO_ ? props.getProperty("GA_CHAT_ID_" + FUENTE_ENVIO_) : "";
   return porFuente || props.getProperty("GA_CHAT_ID");
 }
 
 // Unica salida hacia GREEN-API: siempre a un grupo (GA_CHAT_ID o el de su fuente), maneja el 466 sin reintentar.
+// Excepcion: lo de dispositivos medicos sale por Whapi si dmPorWhapi_ (DestinoDM.gs) esta configurado.
 function llamarGreenApi_(metodo, datos) {
+  var porWhapi = dmPorWhapi_(metodo, datos);
+  if (porWhapi) return porWhapi;
   var props = PropertiesService.getScriptProperties();
   var apiUrl = props.getProperty("GA_API_URL");
   var id = props.getProperty("GA_ID");

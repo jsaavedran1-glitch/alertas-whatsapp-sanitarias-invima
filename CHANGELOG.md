@@ -2,6 +2,13 @@
 
 Todas las fechas en hora de Colombia (America/Bogota).
 
+## [3.3.0] - 2026-12-23
+
+### Agregado
+- `FotoDM.gs`: en las alertas DM, la API de Claude mira las imágenes del anexo del fabricante y elige la que muestra el dispositivo, o ninguna. La regla anterior (el JPEG más grande ≥ 15 KB) enviaba logos, códigos QR y tablas: en las últimas 36 alertas DM habría puesto imagen a 9 y solo 3 mostraban el dispositivo. La página de INVIMA no trae foto en ninguna de las 36. Sin IA o sin imagen útil, la alerta sale como texto. `probarFotoDm()` (sin envíos, reemplaza a `probarFotoAnexos()`): el 23/12/2026, 4 de 12 DM con foto (AS:424, AS:423, IS:170, IS:165).
+- Rótulo por clase de producto en la primera línea: `💊 *MEDICAMENTO · FARMACOVIGILANCIA*`, `🩺 *DISPOSITIVO MÉDICO · TECNOVIGILANCIA*` o `🧪 *REACTIVO DE DIAGNÓSTICO · REACTIVOVIGILANCIA*` (campo *Programa de vigilancia* de la página). La encuesta dice la clase en palabras en lugar de `(MED)` o `(DM)`.
+- `DestinoDM.gs`: activador de una sola vez que pasa las alertas DM al grupo de Tecnovigilancia el 01/01/2027, y salida por Whapi. Si existen `WHAPI_TOKEN` y `GA_CHAT_ID_DM`, todo lo de DM sale por Whapi y no gasta cupo de GREEN-API; si Whapi falla, el texto sale por GREEN-API a `GA_CHAT_ID`. MED no cambia. `canalWhapiDm()` solo lee; `pasarDmAWhapi()` cambia el destino sin enviar; `enviarPruebaDmWhapi()` envía una alerta de prueba solo a PRUEBA BOT. Para revertir: `volverDmAlGrupoPorDefecto()`.
+
 ## [3.2.0] - 2026-12-17
 
 ### Agregado

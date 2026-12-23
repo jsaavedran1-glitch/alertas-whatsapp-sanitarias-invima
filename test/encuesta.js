@@ -34,7 +34,9 @@ function cargar(codigoRespuesta) {
   };
   vm.createContext(contexto);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "Codigo.gs"), "utf8") + "\n" +
-    fs.readFileSync(path.join(__dirname, "..", "IA.gs"), "utf8"), contexto);
+    fs.readFileSync(path.join(__dirname, "..", "IA.gs"), "utf8") + "\n" +
+    fs.readFileSync(path.join(__dirname, "..", "FotoDM.gs"), "utf8") + "\n" +
+    fs.readFileSync(path.join(__dirname, "..", "DestinoDM.gs"), "utf8"), contexto);
   return { ctx: contexto, llamadas };
 }
 
@@ -51,7 +53,7 @@ const modoReal = { nombre: "REVISION", enviar: true, persistir: false };
   const { ctx } = cargar(() => 200);
   const it = { fuente: "MED", tipoCodigo: "AS", numero: "329", anio: "2026", nivel: "ALTA" };
   assert.strictEqual(ctx.preguntaEncuesta_(it),
-    "\u{1F534} Alerta sanitaria No. 329-2026 (MED): ¿recibió y socializó esta información en su servicio?");
+    "\u{1F534} Alerta sanitaria No. 329-2026 (medicamento): ¿recibió y socializó esta información en su servicio?");
   const opciones = ctx.opcionesEncuesta_().map((o) => o.optionName);
   assert.strictEqual(opciones[0], "✅ Sí");
   assert.strictEqual(opciones[1], "❌ No");
@@ -70,7 +72,7 @@ const modoReal = { nombre: "REVISION", enviar: true, persistir: false };
   const poll = llamadas[1].cuerpo;
   assert.strictEqual(poll.chatId, PROPS.GA_CHAT_ID);
   assert.strictEqual(poll.multipleAnswers, false);
-  assert.ok(poll.message.indexOf("Alerta sanitaria No. 355-2026 (DM)") > -1);
+  assert.ok(poll.message.indexOf("Alerta sanitaria No. 355-2026 (dispositivo médico)") > -1);
   assert.strictEqual(it.enviado, "SI");
   console.log("OK alerta individual: mensaje + encuesta");
 }
