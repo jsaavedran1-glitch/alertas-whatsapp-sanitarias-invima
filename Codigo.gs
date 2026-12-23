@@ -6,8 +6,8 @@
 //
 // Funciones publicas (orden de puesta en marcha):
 //   inicializarHoja() -> cargaInicial() -> probarSinEnviar() -> instalarDisparadores()
-// Operacion: revisarAlertas() y resumenSemanal() (por disparador). Cada alerta individual va
-// seguida de una encuesta de socializacion (ver ENCUESTA_ACTIVA / OPCIONES_ENCUESTA).
+// Operacion: revisarAlertas() y resumenSemanal() (por disparador). La encuesta de socializacion
+// despues de cada alerta esta apagada desde el 23/12/2026 (ver ENCUESTA_ACTIVA).
 // Diagnostico (sin WhatsApp): probarAcceso(), volcarMuestraHtml(), vistaPrevia(), diagnosticarImagenesPdf().
 // IA (archivo IA.gs): lectura del PDF de cada alerta nueva con la API de Claude; prueba con probarIa().
 // =====================================================================
@@ -28,7 +28,8 @@ var ENCUESTA_EN_BAJA = false;
 // Encuesta de socializacion: despues de cada alerta enviada de forma individual se envia una
 // encuesta de WhatsApp (sendPoll) para que cada servicio confirme que la recibio y socializo.
 // WhatsApp exige al menos 2 opciones. No se envia con el mensaje agrupado (> MAX_MENSAJES).
-var ENCUESTA_ACTIVA = true;
+// Apagada el 23/12/2026 por decision del referente, en medicamentos y en dispositivos: cada alerta es un solo mensaje.
+var ENCUESTA_ACTIVA = false;
 var OPCIONES_ENCUESTA = [
   [0x2705, "S\u00ed"],
   [0x274C, "No"]
@@ -248,7 +249,7 @@ function enviarPruebaAlerta() {
   if (r.ok) {
     Utilities.sleep(ESPERA_MENSAJES_MS);
     var e = enviarEncuesta_(candidata, true);
-    Logger.log("Encuesta: %s", e.ok ? "enviada" : "NO enviada (" + (e.error || "") + ")");
+    Logger.log("Encuesta: %s", e.omitida ? "desactivada" : e.ok ? "enviada" : "NO enviada (" + (e.error || "") + ")");
   }
   FUENTE_ENVIO_ = "";
 }

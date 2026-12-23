@@ -297,7 +297,8 @@ function crearEntorno(opciones = {}) {
   vm.createContext(contexto);
   vm.runInContext(CODIGO, contexto);
   // La encuesta de socializacion se prueba en test/encuesta.js y en las pruebas que pasan { encuesta: true }.
-  if (!opciones.encuesta) contexto.ENCUESTA_ACTIVA = false;
+  // En produccion esta apagada desde el 23/12/2026; opciones.defecto conserva el valor del codigo.
+  if (!opciones.defecto) contexto.ENCUESTA_ACTIVA = !!opciones.encuesta;
   return { g: contexto, registro, enviados, urlsInvima, urlsDetalle, hojas, props, estado, borrados, creados };
 }
 
@@ -833,6 +834,17 @@ prueba("revisarAlertas envia todas las alertas nuevas (ALTA primero, tambien BAJ
   assert.ok(resumen.includes("\u{1F48A} Medicamentos y productos biológicos: \u{1F534} 1 · \u{1F7E0} 0 · ⚪ 1"));
   assert.ok(!resumen.includes("PRODUCTO HOMEOPÁTICO X"), "la BAJA ya enviada no se repite en el resumen");
   assert.ok(!resumen.includes("ETHIOPIAN"), "la carga inicial no entra al resumen");
+});
+
+prueba("con la configuracion de produccion cada alerta es un solo mensaje, sin encuesta (MED y DM)", () => {
+  const { g, enviados, estado } = entornoListo({ defecto: true });
+  assert.strictEqual(g.ENCUESTA_ACTIVA, false);
+  g.revisarAlertas();
+  const w = entornoListo({ defecto: true, props: { WHAPI_TOKEN: "x", GA_CHAT_ID_DM: "120363390348790920@g.us" } });
+  w.g.revisarAlertas();
+  assert.ok(enviados.length > 0 && (w.estado.whapi || []).length > 0);
+  assert.ok(!enviados.concat(w.enviados).some((x) => x.url.includes("sendPoll")), "ninguna por GREEN-API");
+  assert.ok(!w.estado.whapi.some((x) => x.ruta === "poll"), "ninguna por Whapi");
 });
 
 prueba("encuesta solo despues de ALTA y MEDIA, no de BAJA", () => {

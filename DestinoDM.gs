@@ -125,7 +125,7 @@ function pasarDmAWhapi() {
   verDestinosDm();
 }
 
-/** ENVIA DE VERDAD, solo por Whapi y solo a PRUEBA BOT: la alerta DM mas reciente que tenga foto, con su encuesta. */
+/** ENVIA DE VERDAD, solo por Whapi y solo a PRUEBA BOT: la alerta DM mas reciente que tenga foto (y la encuesta, si esta activa). */
 function enviarPruebaDmWhapi() {
   var token = String(PropertiesService.getScriptProperties().getProperty("WHAPI_TOKEN") || "").trim();
   if (!token) { Logger.log("No existe WHAPI_TOKEN: la prueba no sale (por GREEN-API no se prueba)."); return; }
@@ -140,6 +140,7 @@ function enviarPruebaDmWhapi() {
     clasificar_(it, reglas);
     var pie = "*PRUEBA* - no es una alerta nueva\n" + formatearMensaje_(it, true);
     var r = ddmWhapi_("sendFileByUpload", { caption: pie, file: Utilities.newBlob(foto.bytes, "image/jpeg", nombreFoto_(it)) }, DDM_GRUPO_PRUEBA, token);
+    if (!ENCUESTA_ACTIVA) { Logger.log("[%s] Prueba a PRUEBA BOT por Whapi: foto %s", it.clave, r.ok ? "enviada" : r.error); return; }
     Utilities.sleep(ESPERA_MENSAJES_MS);
     var q = ddmWhapi_("sendPoll", { message: preguntaEncuesta_(it), options: opcionesEncuesta_(), multipleAnswers: false }, DDM_GRUPO_PRUEBA, token);
     Logger.log("[%s] Prueba a PRUEBA BOT por Whapi: foto %s, encuesta %s", it.clave, r.ok ? "enviada" : r.error, q.ok ? "enviada" : q.error);

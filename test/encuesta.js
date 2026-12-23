@@ -37,6 +37,7 @@ function cargar(codigoRespuesta) {
     fs.readFileSync(path.join(__dirname, "..", "IA.gs"), "utf8") + "\n" +
     fs.readFileSync(path.join(__dirname, "..", "FotoDM.gs"), "utf8") + "\n" +
     fs.readFileSync(path.join(__dirname, "..", "DestinoDM.gs"), "utf8"), contexto);
+  contexto.ENCUESTA_ACTIVA = true; // apagada en produccion desde el 23/12/2026; aqui se prueba por si se reactiva
   return { ctx: contexto, llamadas };
 }
 

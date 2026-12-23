@@ -6,9 +6,11 @@ Proyecto hermano de [alertas-whatsapp-farmacovigilancia](https://github.com/jsaa
 
 > **Estado: en operación.** `Codigo.gs` es la copia del proyecto vivo `alertas-sanitarias-invima-hdv` (sincronizada el 2026-10-20). Puesta en marcha: `inicializarHoja()` → `cargaInicial()` → `probarSinEnviar()` → `instalarDisparadores()`. Operación por disparador: `revisarAlertas()` (6, 10, 14 y 18 h) y `resumenSemanal()` (lunes 7 h).
 
-## Encuesta de socialización
+## Encuesta de socialización (apagada)
 
-Después de cada alerta enviada de forma individual, el bot envía al mismo grupo una encuesta de WhatsApp (`sendPoll` de GREEN-API, una sola respuesta):
+**Apagada desde el 23/12/2026 por decisión del referente, en medicamentos y en dispositivos médicos** (`ENCUESTA_ACTIVA = false`): cada alerta es un solo mensaje. Los diagramas de abajo muestran el flujo con la encuesta activa. Para reactivarla, `ENCUESTA_ACTIVA = true`.
+
+Con la encuesta activa, después de cada alerta enviada de forma individual, el bot envía al mismo grupo una encuesta de WhatsApp (`sendPoll` de GREEN-API, una sola respuesta):
 
 ```
 🔴 Alerta sanitaria No. 329-2026 (medicamento): ¿recibió y socializó esta información en su servicio?
@@ -345,7 +347,7 @@ _Desarrollado por el QF Juan Pablo Saavedra_
 | `probarFotoDm()` (`FotoDM.gs`) | Elige la foto de las alertas DM de la primera página y muestra el mensaje de la más reciente (usa la API de Claude) | No |
 | `verDestinosDm()`, `canalWhapiDm()` (`DestinoDM.gs`) | Grupos de destino, activadores y canal de Whapi | No |
 | `pasarDmAWhapi()`, `volverDmAlGrupoPorDefecto()`, `programarDmEnTv()` (`DestinoDM.gs`) | Cambian el destino de las alertas DM | No |
-| `enviarPruebaDmWhapi()` (`DestinoDM.gs`) | Alerta DM de prueba con foto y encuesta, solo por Whapi y solo a PRUEBA BOT | **Sí** (2 mensajes) |
+| `enviarPruebaDmWhapi()` (`DestinoDM.gs`) | Alerta DM de prueba con foto, solo por Whapi y solo a PRUEBA BOT | **Sí** (1 mensaje) |
 | `enviarPruebaAlerta()` | Envía a `GA_CHAT_ID` un mensaje marcado como prueba (con la foto del producto si es MED), con una alerta ALTA real; no escribe en la hoja | **Sí** (1 mensaje) |
 | `resumenSemanal()` | Resumen semanal | **Sí** |
 | `vistaPrevia()` | Muestra en el registro el mensaje de cada alerta de la página 0, esté o no en el `Historico` | No |

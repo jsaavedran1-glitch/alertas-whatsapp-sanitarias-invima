@@ -2,6 +2,12 @@
 
 Todas las fechas en hora de Colombia (America/Bogota).
 
+## [3.3.1] - 2026-12-23
+
+### Cambiado
+- Encuesta de socialización apagada en medicamentos y en dispositivos (`ENCUESTA_ACTIVA = false`), por decisión del referente: cada alerta es un solo mensaje. El código se conserva. `enviarPruebaDmWhapi()` ya no la envía.
+- Las alertas DM salen por Whapi al grupo de Tecnovigilancia desde el 23/12/2026 (`WHAPI_TOKEN` puesto por el referente, `pasarDmAWhapi()` ejecutada; el activador del 01/01/2027 quedó retirado). Prueba real previa a PRUEBA BOT: foto y encuesta aceptadas por Whapi.
+
 ## [3.3.0] - 2026-12-23
 
 ### Agregado
