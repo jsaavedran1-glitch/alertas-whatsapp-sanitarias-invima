@@ -218,9 +218,9 @@ function vistaPrevia() {
   });
 }
 
-// ENVIA DE VERDAD a GA_CHAT_ID un mensaje de prueba (con la foto del producto si es MED) con la
+// ENVIA DE VERDAD un mensaje de prueba (con la foto del producto si es MED) con la
 // primera alerta ALTA de la pagina 0 (o la primera alerta si no hay ALTA).
-// No escribe en el Historico. Usar solo con PRUEBA BOT.
+// No escribe en el Historico. Solo sale si el destino es PRUEBA BOT: con los grupos de produccion no envia nada.
 function enviarPruebaAlerta() {
   var ss = abrirHoja_();
   var reglas = cargarReglas_(ss);
@@ -239,9 +239,16 @@ function enviarPruebaAlerta() {
     Logger.log("No se pudo leer ninguna alerta de INVIMA; no se envia nada.");
     return;
   }
+  FUENTE_ENVIO_ = candidata.fuente;
+  var destino = chatDestino_(PropertiesService.getScriptProperties());
+  FUENTE_ENVIO_ = "";
+  if (destino !== DDM_GRUPO_PRUEBA) {
+    Logger.log("El destino (%s) no es PRUEBA BOT: la prueba no sale. Para dispositivos usar enviarPruebaDmWhapi().", destino);
+    return;
+  }
   enriquecerConIa_([candidata], reglas);
   candidata.nivel = "ALTA";
-  Logger.log("Enviando prueba a GA_CHAT_ID = %s con la alerta %s", PropertiesService.getScriptProperties().getProperty("GA_CHAT_ID"), candidata.clave);
+  Logger.log("Enviando prueba a %s con la alerta %s", destino, candidata.clave);
   var mensaje = emoji_(0x1F9EA) + " *MENSAJE DE PRUEBA* (no es una alerta nueva)\n\n" + formatearMensaje_(candidata);
   FUENTE_ENVIO_ = candidata.fuente;
   var r = enviarAlerta_(mensaje, candidata, true);
@@ -1194,7 +1201,7 @@ function nombreFoto_(it, url) {
 
 // Destino por fuente: si existe la propiedad GA_CHAT_ID_<FUENTE> (p. ej. GA_CHAT_ID_DM para dispositivos
 // medicos -> grupo de Tecnovigilancia) y la alerta es de esa fuente, va a ese grupo; si no, a GA_CHAT_ID.
-// FUENTE_ENVIO_ solo se fija para mensajes de una sola alerta; resumen, avisos y lotes agrupados usan GA_CHAT_ID.
+// FUENTE_ENVIO_ se fija antes de cada envio de una fuente: alertas, agrupados, avisos tecnicos y resumen.
 var FUENTE_ENVIO_ = "";
 
 function chatDestino_(props) {

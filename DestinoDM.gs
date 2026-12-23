@@ -1,13 +1,11 @@
 /* =====================================================================
  * Destino de las alertas de dispositivos medicos (23/12/2026)
- * Pedido del QF: desde el 01/01/2027 las alertas DM van al grupo de Tecnovigilancia por GREEN-API
- * (el cupo mensual de 3 chats se reinicia ese dia: PROA, FV y TV).
+ * Desde el 23/12/2026 (pedido del QF) todo lo de DM va al grupo de Tecnovigilancia por Whapi (pasarDmAWhapi).
  * Codigo.gs ya usa GA_CHAT_ID_DM si existe (chatDestino_).
- * Whapi: si ademas existe la propiedad WHAPI_TOKEN, todo lo de DM sale por Whapi (no gasta cupo de GREEN-API)
- * y se puede activar antes del 01/01/2027 con pasarDmAWhapi(). Si Whapi falla, el texto de la alerta sale por
+ * Whapi: si ademas existe la propiedad WHAPI_TOKEN, todo lo de DM sale por Whapi (no gasta cupo de GREEN-API).
+ * Si Whapi falla, el texto de la alerta sale por
  * GREEN-API al grupo por defecto (GA_CHAT_ID), para que no se pierda. El token lo pega el QF; no se registra.
- * Ojo: instalarDisparadores() borra todos los activadores; si se corre antes del 01/01/2027 hay que
- * volver a correr programarDmEnTv().
+ * programarDmEnTv() (paso por GREEN-API el 01/01/2027) quedo sin uso.
  * ===================================================================== */
 
 var DDM_GRUPO_TV = "120363390348790920@g.us";

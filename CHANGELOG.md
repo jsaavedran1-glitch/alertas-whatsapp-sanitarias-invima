@@ -2,6 +2,12 @@
 
 Todas las fechas en hora de Colombia (America/Bogota).
 
+## [3.3.2] - 2026-12-23
+
+### Corregido
+- `enviarPruebaAlerta()` solo sale si el destino es PRUEBA BOT. Con `GA_CHAT_ID` en Farmacovigilancia HDV y `GA_CHAT_ID_DM` en Tecnovigilancia, ejecutarla desde el editor enviaba la prueba a un grupo de producción.
+- Comentarios de `Codigo.gs` y `DestinoDM.gs` al día con la salida de DM por Whapi.
+
 ## [3.3.1] - 2026-12-23
 
 ### Cambiado

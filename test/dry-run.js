@@ -949,6 +949,16 @@ prueba("enviarPruebaAlerta envia 1 mensaje marcado como prueba, sin encuesta ni 
   assert.strictEqual(hojas.Historico.d.length, 1);
 });
 
+prueba("enviarPruebaAlerta no sale si el destino es un grupo de produccion (FV o TV)", () => {
+  const e = entornoListo({ props: { GA_CHAT_ID: "120363427014560329@g.us" } });
+  e.g.enviarPruebaAlerta();
+  assert.strictEqual(e.enviados.length, 0);
+  const f = entornoListo({ props: { WHAPI_TOKEN: "x", GA_CHAT_ID: "120363427014560329@g.us", GA_CHAT_ID_DM: "120363390348790920@g.us" } });
+  f.g.enviarPruebaAlerta();
+  assert.strictEqual(f.enviados.length, 0);
+  assert.strictEqual(f.g.FUENTE_ENVIO_, "");
+});
+
 const URL_PDF_MED = (archivo) => "https://app.invima.gov.co/alertas/ckfinder/userfiles/files/ALERTAS%20SANITARIAS/medicamentos_pbiologicos/2026/OCTUBRE/" + archivo;
 
 function pdfConFoto() {

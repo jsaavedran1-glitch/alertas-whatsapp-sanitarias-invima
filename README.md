@@ -348,7 +348,7 @@ _Desarrollado por el QF Juan Pablo Saavedra_
 | `verDestinosDm()`, `canalWhapiDm()` (`DestinoDM.gs`) | Grupos de destino, activadores y canal de Whapi | No |
 | `pasarDmAWhapi()`, `volverDmAlGrupoPorDefecto()`, `programarDmEnTv()` (`DestinoDM.gs`) | Cambian el destino de las alertas DM | No |
 | `enviarPruebaDmWhapi()` (`DestinoDM.gs`) | Alerta DM de prueba con foto, solo por Whapi y solo a PRUEBA BOT | **Sí** (1 mensaje) |
-| `enviarPruebaAlerta()` | Envía a `GA_CHAT_ID` un mensaje marcado como prueba (con la foto del producto si es MED), con una alerta ALTA real; no escribe en la hoja | **Sí** (1 mensaje) |
+| `enviarPruebaAlerta()` | Mensaje marcado como prueba (con la foto del producto si es MED), con una alerta ALTA real; no escribe en la hoja. Solo sale si el destino es PRUEBA BOT; con los grupos de producción no envía | **Sí** (1 mensaje) |
 | `resumenSemanal()` | Resumen semanal | **Sí** |
 | `vistaPrevia()` | Muestra en el registro el mensaje de cada alerta de la página 0, esté o no en el `Historico` | No |
 | `diagnosticarImagenesPdf()` | Recorre las alertas de `Historico` por lotes (≈4,5 min por ejecución; la siguiente continúa donde quedó), descarga cada PDF, extrae las imágenes JPEG y pone la foto candidata en la pestaña `Diag_Imagenes`. Al terminar registra cuántas alertas tienen foto por fuente y tipo | No |
